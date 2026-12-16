@@ -9,6 +9,7 @@ import { Link } from 'react-router-dom';
 import { ModelSamplerDefaults, SamplerParams, TunableSamplerKey } from '../../shared/types/chat';
 import { HardwareSnapshot, ModelSpeedRating } from '../../shared/types/hardware';
 import { OllamaModelInfo } from '../../shared/types/ollama';
+import { MODEL_ALIAS_MAX_LENGTH, sanitizeModelAlias } from '../../shared/utils/modelAlias';
 import { DEFAULT_EMBEDDING_MODEL, isEmbeddingModel } from '../../shared/embeddingModel';
 import { detectModelFamily } from '../../shared/utils/modelFamily';
 import {
@@ -296,6 +297,17 @@ function ModelTuningPage() {
   const [recommended, setRecommended] = useState<Record<string, SamplerParams>>({});
   const [drafts, setDrafts] = useState<Record<string, Partial<Record<TunableSamplerKey, string>>>>({});
   const [busyModel, setBusyModel] = useState<string | null>(null);
+  const [renamingModel, setRenamingModel] = useState<string | null>(null);
+  const [renameDraft, setRenameDraft] = useState('');
+
+  /** Saves (or, when empty, clears) a model's friendly name. Updates the rows in place rather than
+   * calling load(), which would also throw away sampler edits typed into other rows. */
+  async function saveAlias(model: string, alias: string) {
+    const clean = sanitizeModelAlias(alias);
+    await window.electronAPI.ollama.setModelAlias(model, clean);
+    setModels((prev) => prev.map((m) => (m.name === model ? { ...m, alias: clean || undefined } : m)));
+    setRenamingModel(null);
+  }
 
   async function load() {
     const [modelsResult, rows, embeddingConfig, avgResponseTimes] = await Promise.all([
@@ -670,10 +682,49 @@ function ModelTuningPage() {
                         {expanded ? '▾' : '▸'}
                       </button>
                     )}
-                    {info.family && (
-                      <div style={{ fontWeight: 600 }}>{displayModelName(info)}</div>
+                    {renamingModel === info.name ? (
+                      <form
+                        onSubmit={(e) => {
+                          e.preventDefault();
+                          void saveAlias(info.name, renameDraft);
+                        }}
+                        style={{ display: 'flex', gap: 4, marginBottom: 2 }}
+                      >
+                        <input
+                          autoFocus
+                          value={renameDraft}
+                          maxLength={MODEL_ALIAS_MAX_LENGTH}
+                          placeholder={displayModelName({ ...info, alias: undefined }) || 'Friendly name'}
+                          aria-label={`Friendly name for ${info.name}`}
+                          onChange={(e) => setRenameDraft(e.target.value)}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Escape') setRenamingModel(null);
+                          }}
+                          style={{ width: 200 }}
+                        />
+                        <button type="submit" className="btn">Save</button>
+                        <button type="button" className="btn" onClick={() => setRenamingModel(null)}>Cancel</button>
+                      </form>
+                    ) : (
+                      (info.family || info.alias) && (
+                        <div style={{ fontWeight: 600 }}>
+                          {displayModelName(info)}
+                          <button
+                            type="button"
+                            className="btn"
+                            style={{ marginLeft: 8, padding: '0 6px', lineHeight: 1.4, fontWeight: 400 }}
+                            title="Give this model a friendly name (shown only in RolePlaymate)"
+                            onClick={() => {
+                              setRenamingModel(info.name);
+                              setRenameDraft(info.alias ?? '');
+                            }}
+                          >
+                            Rename
+                          </button>
+                        </div>
+                      )
                     )}
-                    <div className={info.family ? 'text-muted' : undefined} style={{ fontFamily: 'monospace', fontSize: 12 }}>
+                    <div className={info.family || info.alias ? 'text-muted' : undefined} style={{ fontFamily: 'monospace', fontSize: 12 }}>
                       {info.name}
                     </div>
                   </td>

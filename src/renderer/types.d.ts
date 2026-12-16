@@ -454,6 +454,7 @@ declare global {
           | { available: false; models: OllamaModelInfo[]; message: string }
         >;
         getEmbeddingModelStatus: () => Promise<EmbeddingModelStatus>;
+        setModelAlias: (model: string, alias: string) => Promise<{ success: boolean }>;
       };
       modelTuning: {
         getGlobalDefaults: () => Promise<SamplerParams>;

@@ -11,6 +11,7 @@ import {
 } from '../shared/types/assistant';
 import { DEFAULT_CHATTERBOX_HOST } from './chat/chatterboxClient';
 import { DEFAULT_EMBEDDING_MODEL } from '../shared/embeddingModel';
+import { sanitizeModelAlias, sanitizeModelAliases } from '../shared/utils/modelAlias';
 import { CharacterTtsVoice } from '../shared/types/tts';
 import {
   ChatRetentionRule,
@@ -52,6 +53,8 @@ interface AppConfig {
   assistantContextWindow?: number;
   /** The user's own card style guide, given to the assistant as guidance on the form they want. */
   assistantStyleGuide?: string;
+  /** The user's friendly names for Ollama models, keyed by model tag. Shown in RolePlaymate only. */
+  modelAliases?: Record<string, string>;
   /** 0–N chat deletion rules. Missing or empty means keep forever. */
   chatRetentionRules?: unknown;
   chatRetentionLastRunAt?: string;
@@ -410,6 +413,24 @@ export function setConfiguredMemoryExtractionModel(model: string): void {
   else delete config.memoryExtractionModel;
   const configPath = getConfigPath();
   fs.mkdirSync(path.dirname(configPath), { recursive: true });
+  writeConfig(config);
+}
+
+/** Friendly names the user gave their Ollama models, keyed by model tag. */
+export function getModelAliases(): Record<string, string> {
+  return sanitizeModelAliases(readConfig().modelAliases);
+}
+
+/** An empty alias removes the name, so the app's own guess is shown again. */
+export function setModelAlias(model: string, alias: string): void {
+  const config = readConfig();
+  const aliases = sanitizeModelAliases(config.modelAliases);
+  const clean = sanitizeModelAlias(alias);
+  if (clean) aliases[model] = clean;
+  else delete aliases[model];
+  if (Object.keys(aliases).length > 0) config.modelAliases = aliases;
+  else delete config.modelAliases;
+  fs.mkdirSync(path.dirname(getConfigPath()), { recursive: true });
   writeConfig(config);
 }
 

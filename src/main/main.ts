@@ -47,6 +47,8 @@ import {
   getConfiguredMemoryEmbeddingModel,
   getConfiguredMemoryExtractionModel,
   setConfiguredMemoryExtractionModel,
+  getModelAliases,
+  setModelAlias,
   getSceneSuggestionsEnabled,
   setSceneSuggestionsEnabled,
   getContextWindow,
@@ -2145,10 +2147,23 @@ function registerIPCHandlers() {
   // -- see the Model Tuning settings page.
   ipcMain.handle('ollama:listModelsDetailed', async () => {
     try {
-      return { available: true as const, models: await ollamaClient.listModelsDetailed() };
+      // The user's own friendly names ride along on each model, so every picker and table that
+      // shows a model name picks them up without asking for them separately.
+      const aliases = getModelAliases();
+      const models = (await ollamaClient.listModelsDetailed()).map((m) =>
+        aliases[m.name] ? { ...m, alias: aliases[m.name] } : m
+      );
+      return { available: true as const, models };
     } catch (error) {
       return { available: false as const, models: [], message: (error as Error).message };
     }
+  });
+
+  // A friendly name for a model, shown only inside RolePlaymate. Empty clears it.
+  ipcMain.handle('ollama:setModelAlias', (_, model: unknown, alias: unknown) => {
+    if (typeof model !== 'string' || !model) return { success: false as const };
+    setModelAlias(model, typeof alias === 'string' ? alias : '');
+    return { success: true as const };
   });
 
   ipcMain.handle('ollama:getEmbeddingModelStatus', async () => {

@@ -580,6 +580,12 @@ table shows the latest as "measured: N tok/s" under the heuristic "On this PC" r
 2-13), with a warning when the estimate promised better than the test measured (`estimateWasTooOptimistic`), and a row expander for
 the latest result in full plus earlier tests, each linking to `/model-tuning?tab=speed&test=<id>`.
 
+**Friendly model names.** Ollama has no display-name field, and the app's guess (`displayModelName`: curated family, else
+Ollama's `family`) reads "Llama" for most community fine-tunes. The user can name a model with Model Tuning's Rename button;
+the names live in `app-config.json` (`modelAliases`, keyed by tag), never in Ollama. `ollama:listModelsDetailed` attaches
+each one as `OllamaModelInfo.alias`, and `displayModelName` returns it first, so the chat pickers and both Model Tuning
+tables show it with no other plumbing. The tag stays the key everywhere else (conversations, tuning rows).
+
 **Skipping a model.** `skipCurrentModel` (Speed test panel's "Skip this model", `benchmark:skip`) cancels the reply in flight and
 ends that model's run the way a stop does, but `run()` records it as `skipped`: what it completed is kept and measured, the
 test carries on with the next model (the conversation is still deleted and the model unloaded), and a stop of the whole test is
