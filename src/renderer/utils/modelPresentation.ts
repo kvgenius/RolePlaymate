@@ -21,6 +21,7 @@ export function familyDisplayName(family: string): string {
  * Falls back to Ollama's own family (or the raw tag) for anything not in the curated list,
  * where there's no better identity to go on than what Ollama reports. */
 export function displayModelName(info: OllamaModelInfo): string {
+  if (info.alias) return info.alias;
   const curated = detectModelFamily(info.name);
   if (curated) return familyDisplayName(curated);
   return info.family ? familyDisplayName(info.family) : info.name;

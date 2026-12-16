@@ -25,4 +25,7 @@ export interface OllamaModelInfo {
   contextLength: number | null;
   /** e.g. ["completion", "tools", "thinking", "vision"]. */
   capabilities: string[];
+  /** The user's own friendly name for this model, set in RolePlaymate (never stored in Ollama).
+   * Filled in by the main process when it lists models; absent when the user has not named it. */
+  alias?: string;
 }

@@ -372,6 +372,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
     listModels: () => ipcRenderer.invoke('ollama:listModels'),
     listModelsDetailed: () => ipcRenderer.invoke('ollama:listModelsDetailed'),
     getEmbeddingModelStatus: () => ipcRenderer.invoke('ollama:getEmbeddingModelStatus'),
+    setModelAlias: (model: string, alias: string) => ipcRenderer.invoke('ollama:setModelAlias', model, alias),
   },
 
   modelTuning: {
