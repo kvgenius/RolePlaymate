@@ -117,6 +117,28 @@ export function useChatSession(
   // The stream we're currently listening for. Events for any other stream are ignored, so a
   // stale reply from a conversation the user just switched away from can't bleed in.
   const activeStreamId = useRef<string | null>(null);
+  // A turn can fail or finish before the call that started it has returned its stream id (a redo with nothing
+  // to redo does). Events arriving in that gap are held and replayed, or the screen would wait forever for a
+  // terminal event it had already been sent and dropped.
+  const awaitingStreamId = useRef(false);
+  const earlyEvents = useRef<ChatStreamEvent[]>([]);
+  const handleStreamEventRef = useRef<(event: ChatStreamEvent) => void>(() => {});
+
+  /** Runs a call that starts a stream, then follows that stream. */
+  const follow = useCallback(async (start: () => Promise<{ streamId: string }>) => {
+    activeStreamId.current = null;
+    awaitingStreamId.current = true;
+    earlyEvents.current = [];
+    try {
+      const { streamId } = await start();
+      activeStreamId.current = streamId;
+      const held = earlyEvents.current.filter((event) => event.streamId === streamId);
+      held.forEach((event) => handleStreamEventRef.current(event));
+    } finally {
+      awaitingStreamId.current = false;
+      earlyEvents.current = [];
+    }
+  }, []);
 
   // The onStream effect below subscribes once (empty deps) and outlives conversation switches,
   // so it reads refreshDebugHistory through a ref rather than closing over a version tied to
@@ -187,6 +209,10 @@ export function useChatSession(
     setDebug(null);
     setVariants([]);
     setIsRegenerating(false);
+    // The stream being followed belonged to the conversation just left; its events are ignored from here, so
+    // nothing else would ever clear the spinner.
+    setIsGenerating(false);
+    setIsRetryingRepeat(false);
     activeStreamId.current = null;
   }, [conversationId, reload, refreshDebugHistory]);
 
@@ -211,8 +237,11 @@ export function useChatSession(
   useEffect(() => {
     // onStream hands back an unsubscribe closure; returning it from the effect is what stops
     // a listener leaking on every remount.
-    const unsubscribe = window.electronAPI.chat.onStream((event: ChatStreamEvent) => {
-      if (event.streamId !== activeStreamId.current) return;
+    const handle = (event: ChatStreamEvent) => {
+      if (event.streamId !== activeStreamId.current) {
+        if (awaitingStreamId.current) earlyEvents.current.push(event);
+        return;
+      }
       if (event.type !== 'token') setIsRetryingRepeat(event.type === 'restart');
 
       switch (event.type) {
@@ -295,9 +324,10 @@ export function useChatSession(
           activeStreamId.current = null;
           break;
       }
-    });
+    };
+    handleStreamEventRef.current = handle;
 
-    return unsubscribe;
+    return window.electronAPI.chat.onStream(handle);
   }, []);
 
   const send = useCallback(
@@ -331,7 +361,7 @@ export function useChatSession(
       onUserMessageRef.current?.(optimistic);
 
       try {
-        const { streamId } = await window.electronAPI.chat.send({
+        await follow(() => window.electronAPI.chat.send({
           conversationId,
           characterId: input.characterId,
           model: input.model,
@@ -339,8 +369,7 @@ export function useChatSession(
           personaId: input.personaId,
           directions: input.directions,
           samplers: input.samplers,
-        });
-        activeStreamId.current = streamId;
+        }));
       } catch (sendError) {
         // The invoke itself failed, so no stream will ever arrive and no terminal event is
         // coming -- clear the generating flag here or the UI stays stuck.
@@ -386,7 +415,7 @@ export function useChatSession(
         onUserMessageRef.current?.(optimistic);
       }
       try {
-        const { streamId } = await window.electronAPI.chat.continue({
+        await follow(() => window.electronAPI.chat.continue({
           conversationId,
           characterId: input.characterId,
           model: input.model,
@@ -394,8 +423,7 @@ export function useChatSession(
           directions: input.directions,
           recordDirections: input.recordDirections,
           samplers: input.samplers,
-        });
-        activeStreamId.current = streamId;
+        }));
       } catch (continueError) {
         setError((continueError as Error).message);
         setIsGenerating(false);
@@ -415,15 +443,14 @@ export function useChatSession(
 
       // The user message being answered is already on screen -- nothing optimistic to add.
       try {
-        const { streamId } = await window.electronAPI.chat.replyToLast({
+        await follow(() => window.electronAPI.chat.replyToLast({
           conversationId,
           characterId: input.characterId,
           model: input.model,
           personaId: input.personaId,
           directions: input.directions,
           samplers: input.samplers,
-        });
-        activeStreamId.current = streamId;
+        }));
       } catch (replyError) {
         setError((replyError as Error).message);
         setIsGenerating(false);
@@ -456,8 +483,7 @@ export function useChatSession(
       setIsRegenerating(true);
 
       try {
-        const { streamId } = await window.electronAPI.chat.regenerate({ conversationId, samplers, model });
-        activeStreamId.current = streamId;
+        await follow(() => window.electronAPI.chat.regenerate({ conversationId, samplers, model }));
       } catch (regenerateError) {
         setError((regenerateError as Error).message);
         setIsGenerating(false);
@@ -518,7 +544,7 @@ export function useChatSession(
       setMessages((current) => current.map((m) => (m.id === messageId ? { ...m, content, ttsAudioPath: null } : m)));
 
       try {
-        const { streamId } = await window.electronAPI.chat.editPriorMessage({
+        await follow(() => window.electronAPI.chat.editPriorMessage({
           conversationId,
           messageId,
           message: content,
@@ -527,8 +553,7 @@ export function useChatSession(
           personaId: input.personaId,
           directions: input.directions,
           samplers: input.samplers,
-        });
-        activeStreamId.current = streamId;
+        }));
       } catch (editError) {
         setError((editError as Error).message);
         setIsGenerating(false);
@@ -555,8 +580,17 @@ export function useChatSession(
 
   const cancel = useCallback(async () => {
     if (!conversationId) return;
-    await window.electronAPI.chat.cancel(conversationId);
-  }, [conversationId]);
+    const { cancelled } = await window.electronAPI.chat.cancel(conversationId);
+    if (cancelled) return;
+    // Nothing is running, so no terminal event is coming: whatever left the spinner up, Stop must clear it.
+    activeStreamId.current = null;
+    setStreamingText('');
+    setIsGenerating(false);
+    setIsRegenerating(false);
+    setIsRetryingRepeat(false);
+    await reload();
+    void refreshDebugHistory();
+  }, [conversationId, reload, refreshDebugHistory]);
 
   const dismissError = useCallback(() => setError(null), []);
 
