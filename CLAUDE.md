@@ -572,6 +572,18 @@ toggle, on by default) shows how long the user was *actively* in the conversatio
 `CHAT_IDLE_MS` (2 minutes) and the window is visible, so the idle window itself counts as reading time and counting
 stops after it; the next input resumes it. It is tracked even while hidden. A branch or duplicate starts at 0.
 
+## GPU gauge
+
+A small live readout between the chat timer and the "..." menu (`GpuGauge.tsx`): graphics memory in use / total, load
+percent and a short load trace, lit while the card is working. `main/gpuStats.ts` runs `nvidia-smi` (a local program,
+no network) on request; the renderer polls faster while a reply is generating and not at all while the window is
+hidden. NVIDIA only: elsewhere nothing is shown.
+
+A second line splits the memory into the chat model and memory model (Ollama `/api/ps`), the Chatterbox voice server when
+it is running on this machine (its process found by port with `netstat`, its memory from the Windows "GPU Process
+Memory" counters via `typeperf`; Windows only) and everything else. A part that is mostly off the card shows red, "x of
+y GB": Windows pushes an idle process out to system memory when the card is full, and it is then very slow.
+
 ## Memories
 
 Facts extracted from a conversation and carried into later turns, so continuity survives the
