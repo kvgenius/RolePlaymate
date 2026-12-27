@@ -176,11 +176,25 @@ export function textSimilarity(a: string, b: string): number {
   return intersection / (setA.size + setB.size - intersection);
 }
 
-/** The stretch of conversation the extractor reads, as the "User:/Assistant:" transcript it expects. */
-export function formatExchanges(exchanges: { userMessage: string; aiResponse: string }[]): string {
+/** One turn as the extractor reads it: each side's words and, where known, who they were. */
+export interface Exchange {
+  userMessage: string;
+  aiResponse: string;
+  userName?: string;
+  characterName?: string;
+}
+
+/** A memory that opens on a pronoun does not say who it is about once it is read back on its own, and in a
+ * scene with two or more people the reader can easily take it for the wrong one. */
+export function startsWithoutName(fact: string): boolean {
+  return /^\W*(?:she|he|they|her|his|their|hers|theirs|you|your|the user)\b/i.test(fact);
+}
+
+/** The stretch of conversation the extractor reads, each line labelled with who said it so it can use names. */
+export function formatExchanges(exchanges: Exchange[]): string {
   return exchanges
-    .map(({ userMessage, aiResponse }) =>
-      [userMessage.trim() ? `User: ${userMessage.trim()}` : '', `Assistant: ${aiResponse.trim()}`]
+    .map(({ userMessage, aiResponse, userName, characterName }) =>
+      [userMessage.trim() ? `${userName || 'User'}: ${userMessage.trim()}` : '', `${characterName || 'Assistant'}: ${aiResponse.trim()}`]
         .filter(Boolean)
         .join('\n')
     )
@@ -215,7 +229,9 @@ function buildExtractionPrompt(transcript: string, existingMemories: string[], s
     'keep the actual names, places, objects, codes and identifiers that were mentioned.',
     '',
     'Write each fact as a plain statement of what happened or was established, in the third person,',
-    'naming the people involved (never "you", "your" or "the user"), the way a reference note would.',
+    'the way a reference note would. Always call each person by their name, as it labels their lines',
+    'below. Never start a fact with "She", "He" or "They", and never write "you", "your" or "the user":',
+    'each fact is read later on its own, where a pronoun no longer says who is meant.',
     '',
     'DO NOT record:',
     '- momentary state or the scene itself: where someone is standing or sitting, what they are',
@@ -316,7 +332,7 @@ export function filterRedundant(
     }
 
     if (GENERIC_PHRASES.some((phrase) => lower.includes(phrase))) continue;
-    if (whyUnfit(candidate)) continue;
+    if (whyUnfit(candidate) || startsWithoutName(candidate)) continue;
 
     kept.push(candidate);
   }
@@ -366,7 +382,7 @@ export async function extractMemories(
   ollama: OllamaClient,
   model: string,
   input: {
-    exchanges: { userMessage: string; aiResponse: string }[];
+    exchanges: Exchange[];
     existingMemories: string[];
     systemPrompt: string;
   },

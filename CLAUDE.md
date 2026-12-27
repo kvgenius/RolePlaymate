@@ -620,6 +620,10 @@ same reason the other reply guidance is: templates are versioned in the database
 install never picks up a changed default. The extractor is told to skip momentary state (positions,
 what someone is doing or waiting for, sounds, scenery), which is true for one beat and wrong after.
 
+**Memories name people.** The extractor's transcript labels each line with the speaker's and the played character's names
+(`formatExchanges`), it is told to use them, and a new memory that still opens on a pronoun or "the user" is dropped
+(`startsWithoutName`). Stored memories are not rewritten or removed for this.
+
 Two more memory guards, from a run where "Cormac is taking a closer look at the evidence" was injected on 40 of 100 turns and
 "fear and urgency are evident in her demeanor" on 25: `whyUnfit` now rejects what someone is in the middle of doing (only
 when the person is the sentence's subject at its start -- "She believes someone at the Bureau is watching her" is a fact)

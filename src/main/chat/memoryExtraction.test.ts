@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { filterRedundant, formatExchanges, parseExtractedFacts, pickPrunable, stripAnalyticTail, whyUnfit } from './memoryExtraction';
+import { filterRedundant, startsWithoutName, formatExchanges, parseExtractedFacts, pickPrunable, stripAnalyticTail, whyUnfit } from './memoryExtraction';
 
 test('second-person "facts" are rejected: a memory is read back by someone else', () => {
   assert.equal(whyUnfit('The way you touch and kiss her shows your deep love and desire for her.'), 'second person');
@@ -133,4 +133,17 @@ test('clean-up removes junk and paraphrases of an earlier memory, never a pinned
     { id: 'e', content: 'The access codes are in the captain\'s safe.', source: 'auto', vector: null },
   ]);
   assert.deepEqual(prune, ['b', 'c']);
+});
+
+test('labels each line with who said it, so memories can use names', () => {
+  const transcript = formatExchanges([{ userMessage: 'Hi', aiResponse: 'Hello', userName: 'Bram', characterName: 'Mara' }]);
+  assert.equal(transcript, 'Bram: Hi\nMara: Hello');
+});
+
+test('a new memory that opens on a pronoun is not kept', () => {
+  assert.equal(startsWithoutName('She promised to return the key.'), true);
+  assert.equal(startsWithoutName('The user owes the dock master money.'), true);
+  assert.equal(startsWithoutName('Mara promised Bram she would return the key.'), false);
+  assert.equal(startsWithoutName('Shepherd holds the key.'), false);
+  assert.deepEqual(filterRedundant(['She promised to return the key.'], '', []), []);
 });
