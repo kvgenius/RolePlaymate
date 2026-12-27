@@ -147,7 +147,7 @@ import {
 } from './images';
 import { getTtsLibraryDirs, isTtsLibraryPath, writeTtsWav, concatenateWavBuffers } from './ttsAudio';
 import { getHardwareSnapshot } from './hardware';
-import { readGpuStats } from './gpuStats';
+import { readGpuComponents, readGpuStats } from './gpuStats';
 import { parseCharacterHtml, parseLorebookHtml, resolveLocalAvatarPath } from './htmlImport';
 import { parseLorebookJson } from './lorebookJsonImport';
 import { CreateCharacterInput, UpdateCharacterInput } from '../shared/types/character';
@@ -2226,6 +2226,9 @@ function registerIPCHandlers() {
   ipcMain.handle('app:getVersion', () => app.getVersion());
   ipcMain.handle('hardware:getSnapshot', () => getHardwareSnapshot());
   ipcMain.handle('hardware:getGpuStats', () => readGpuStats());
+  ipcMain.handle('hardware:getGpuComponents', () =>
+    readGpuComponents(() => ollamaClient.listLoaded(), getEffectiveChatterboxHost())
+  );
   ipcMain.handle('updates:check', () => checkForUpdatesNow());
 
   // Prompt settings handlers -- see src/renderer/pages/PromptSettings.tsx. Templates now have

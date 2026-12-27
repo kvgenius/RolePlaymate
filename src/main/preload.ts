@@ -419,6 +419,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   hardware: {
     getSnapshot: () => ipcRenderer.invoke('hardware:getSnapshot'),
     getGpuStats: () => ipcRenderer.invoke('hardware:getGpuStats'),
+    getGpuComponents: () => ipcRenderer.invoke('hardware:getGpuComponents'),
   },
 
   updates: {

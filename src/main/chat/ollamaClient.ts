@@ -172,6 +172,13 @@ export class OllamaClient {
     }
   }
 
+  /** The models the server has in memory right now, with how much of each is on the graphics card. */
+  async listLoaded(): Promise<{ name: string; bytes: number; onCardBytes: number }[]> {
+    const response = await this.request('/api/ps', { method: 'GET' }, 2_500);
+    const data = (await response.json()) as { models?: { name?: string; size?: number; size_vram?: number }[] };
+    return (data.models ?? []).map((m) => ({ name: m.name ?? '', bytes: m.size ?? 0, onCardBytes: m.size_vram ?? 0 }));
+  }
+
   /** Tags of every model the server currently has pulled. */
   async listModels(): Promise<string[]> {
     const response = await this.request('/api/tags', { method: 'GET' }, REQUEST_TIMEOUT_MS);
