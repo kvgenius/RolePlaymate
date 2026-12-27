@@ -35,7 +35,7 @@ import {
   getNarrationPov,
 } from '../dbLocation';
 import { buildContinuationCue, buildStyleReminder } from './styleReminder';
-import { RECENT_REPLY_WINDOW, hotterOptions, isStaleReply, withRetryNote } from './replyRepeat';
+import { RECENT_REPLY_WINDOW, hotterOptions, isStaleReply } from './replyRepeat';
 import { TEMPLATE_TAGS } from './promptTemplates';
 
 /**
@@ -891,7 +891,7 @@ export class ChatSessionManager {
       // is a group conversation's own "Name:" label -- see stripSelfLabel.
       // The label is stripped from the raw text first: finalizeReply's markdown formatting would
       // otherwise turn "Name:" into "*Name:*" before it could be recognised.
-      const { result, content, generationMs, sent } = await this.generateFresh({
+      const { result, content, generationMs } = await this.generateFresh({
         conversationId: request.conversationId,
         model: request.model,
         messages,
@@ -920,7 +920,7 @@ export class ChatSessionManager {
         userMessage: userText,
         historyTurns,
         historyLength: historyTurns.length,
-        fullPrompt: renderMessagesForDebug(sent),
+        fullPrompt: renderMessagesForDebug(messages),
         stopPhrases: built.stopPhrases,
         rawResponse: result.content,
         cleanedResponse: content,
@@ -1011,11 +1011,10 @@ export class ChatSessionManager {
     for (let attempt = 0; ; attempt++) {
       const options = attempt === 0 ? input.options : hotterOptions(input.options, attempt);
       const startedAt = Date.now();
-      const sent = withRetryNote(messages, attempt);
-      const result = await this.ollama.chat({ model, messages: sent, options, signal, onToken });
+      const result = await this.ollama.chat({ model, messages, options, signal, onToken });
       const generationMs = Date.now() - startedAt;
       const content = finalize(result, options.num_predict);
-      if (!onRepeatRetry || !isStaleReply(content, recent, versions)) return { result, content, generationMs, sent };
+      if (!onRepeatRetry || !isStaleReply(content, recent, versions)) return { result, content, generationMs };
       onRepeatRetry();
     }
   }
@@ -1108,7 +1107,7 @@ export class ChatSessionManager {
     session.abort = controller;
 
     try {
-      const { result, content, generationMs, sent } = await this.generateFresh({
+      const { result, content, generationMs } = await this.generateFresh({
         conversationId,
         replacing: pending.assistantMessageId,
         model: effectiveModel,
@@ -1166,7 +1165,7 @@ export class ChatSessionManager {
         ...(refreshed
           ? { baseSystemPrompt: refreshed.baseSystemPrompt, characterInstructions: refreshed.characterInstructions }
           : {}),
-        fullPrompt: renderMessagesForDebug(sent),
+        fullPrompt: renderMessagesForDebug(messages),
         rawResponse: result.content,
         cleanedResponse: content,
         inputTokens: result.promptEvalCount,
@@ -1337,7 +1336,7 @@ export class ChatSessionManager {
     try {
       // The label is stripped from the raw text first: finalizeReply's markdown formatting would
       // otherwise turn "Name:" into "*Name:*" before it could be recognised.
-      const { result, content, generationMs, sent } = await this.generateFresh({
+      const { result, content, generationMs } = await this.generateFresh({
         conversationId: request.conversationId,
         replacing: pending.assistantMessageId,
         model: request.model,
@@ -1367,7 +1366,7 @@ export class ChatSessionManager {
         userMessage: trimmed,
         historyTurns,
         historyLength: historyTurns.length,
-        fullPrompt: renderMessagesForDebug(sent),
+        fullPrompt: renderMessagesForDebug(messages),
         stopPhrases: built.stopPhrases,
         rawResponse: result.content,
         cleanedResponse: content,
@@ -1552,7 +1551,7 @@ export class ChatSessionManager {
     try {
       // The label is stripped from the raw text first: finalizeReply's markdown formatting would
       // otherwise turn "Name:" into "*Name:*" before it could be recognised.
-      const { result, content, generationMs, sent } = await this.generateFresh({
+      const { result, content, generationMs } = await this.generateFresh({
         conversationId: request.conversationId,
         model: request.model,
         messages,
@@ -1581,7 +1580,7 @@ export class ChatSessionManager {
         userMessage: '',
         historyTurns,
         historyLength: historyTurns.length,
-        fullPrompt: renderMessagesForDebug(sent),
+        fullPrompt: renderMessagesForDebug(messages),
         stopPhrases: built.stopPhrases,
         rawResponse: result.content,
         cleanedResponse: content,
