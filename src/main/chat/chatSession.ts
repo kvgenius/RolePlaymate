@@ -34,6 +34,7 @@ import {
   getNarrationPov,
 } from '../dbLocation';
 import { buildContinuationCue, buildStyleReminder } from './styleReminder';
+import { MAX_REPEAT_RETRIES, hotterOptions, isSameAsVariant } from './replyRepeat';
 import { TEMPLATE_TAGS } from './promptTemplates';
 
 /**
@@ -987,7 +988,11 @@ export class ChatSessionManager {
     samplers?: Partial<SamplerParams>,
     model?: string,
     suggestScene = true,
-    retryAvoid?: string[]
+    retryAvoid?: string[],
+    // Given (by the chat's Redo button), a reply that matches an earlier version of this message is thrown
+    // away and generated again; it is called before each retry so the screen can drop what had streamed.
+    // Automated runs leave it out: they have their own repeat loop around this.
+    onRepeatRetry?: () => void
   ): Promise<GenerateResult> {
     const session = this.getSession(conversationId);
     if (session.abort) {
@@ -1052,19 +1057,39 @@ export class ChatSessionManager {
     session.abort = controller;
 
     try {
-      const startedAt = Date.now();
-      const result = await this.ollama.chat({
-        model: effectiveModel,
-        messages,
-        options,
-        signal: controller.signal,
-        onToken,
-      });
-      const generationMs = Date.now() - startedAt;
-      const content = finalizeReply(
-        pending.replayMessages ? stripSelfLabel(result.content, pending.characterName) : result.content,
-        { concise, evalCount: result.evalCount, numPredict: options.num_predict }
-      );
+      // The versions this reply already has, including what is on screen now.
+      const earlier = onRepeatRetry
+        ? [
+            this.conversations.getMessage(pending.assistantMessageId)?.content ?? '',
+            ...this.conversations.getVariants(pending.assistantMessageId).map((variant) => variant.content),
+          ].filter((text) => text.trim())
+        : [];
+      // Only the attempt that is kept is saved and timed. Stop aborts the signal every attempt shares.
+      const attemptReply = async (attempt: number) => {
+        const attemptOptions = attempt === 0 ? options : hotterOptions(options, attempt);
+        const startedAt = Date.now();
+        const result = await this.ollama.chat({
+          model: effectiveModel,
+          messages,
+          options: attemptOptions,
+          signal: controller.signal,
+          onToken,
+        });
+        const generationMs = Date.now() - startedAt;
+        const content = finalizeReply(
+          pending.replayMessages ? stripSelfLabel(result.content, pending.characterName) : result.content,
+          { concise, evalCount: result.evalCount, numPredict: attemptOptions.num_predict }
+        );
+        return { result, content, generationMs };
+      };
+
+      let reply = await attemptReply(0);
+      for (let attempt = 1; onRepeatRetry && attempt <= MAX_REPEAT_RETRIES; attempt++) {
+        if (!isSameAsVariant(reply.content, earlier)) break;
+        onRepeatRetry();
+        reply = await attemptReply(attempt);
+      }
+      const { result, content, generationMs } = reply;
 
       // A message from before redo support has no variant of its own yet -- back one out of
       // its current content first, or selecting the new variant below would lose it for good.

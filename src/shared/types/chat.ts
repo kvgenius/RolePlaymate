@@ -155,6 +155,9 @@ export interface ChatRegenerateRequest {
  */
 export type ChatStreamEvent =
   | { streamId: string; type: 'token'; text: string }
+  /** A redo came out the same as an earlier version and is being generated again: drop the text streamed
+   * so far. Not terminal. */
+  | { streamId: string; type: 'restart' }
   | {
       streamId: string;
       type: 'done';

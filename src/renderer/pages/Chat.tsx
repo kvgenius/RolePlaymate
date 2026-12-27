@@ -1609,6 +1609,7 @@ export default function Chat() {
                   isGenerating={session.isGenerating || automation.automatingHere}
                   typingAs={automation.automatingHere && automation.phase !== 'character' ? 'persona' : 'character'}
                   isRegenerating={session.isRegenerating}
+                  isRetryingRepeat={session.isRetryingRepeat}
                   variants={session.variants}
                   onRegenerate={handleRegenerate}
                   onSelectVariant={handleSelectVariant}

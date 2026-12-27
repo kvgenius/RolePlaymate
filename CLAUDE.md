@@ -457,6 +457,13 @@ one at a time, since a reply has one speaker; the "＋ Add..." dropdown pins oth
 currently holds (`continueOptions` in `Chat.tsx`; `handleContinue` takes an optional speaker that
 beats the picker).
 
+**A redo that repeats itself is retried.** The chat's Redo compares the new reply with every version the message
+already has (`isSameAsVariant`, `chat/replyRepeat.ts`: the automated run's near-copy test, plus a word-for-word match at
+any length) and generates it again up to `MAX_REPEAT_RETRIES` times, hotter each time (`hotterOptions`). The reply
+streams live, so a `restart` stream event clears the rejected text and the transcript says it is trying again. Rejected
+attempts are not saved or timed; the last attempt is kept even if it still repeats. No text is added to the prompt.
+Editing the message behind a reply does not do this.
+
 **Continue.** A continuation used to send the model a conversation that *ended on its own
 previous reply* -- a second assistant turn straight after the first, with the reply guidance glued
 to the end of the system prompt. It restated that reply, and the more continues in a row the likelier
@@ -742,8 +749,8 @@ is no longer sent, see "Repetition guard"). So the runner **redoes** a reply tha
 the near-copy redo. A redo names what was reused (`retryAvoid` -> "Your previous attempt ... reused ...") and samples
 harder (repeat penalty 1.25, `repeat_last_n` 512, frequency penalty 0.4, temperature up). A phrase still used after the
 redos is only **logged** (`stockPhraseHits`, shown in the export), never a strike: the 3-strike stop stays reserved for
-near-copies, or most runs would end early. Not done for normal chat: a redo there would have to replace text already
-streamed to the screen (a new stream "reset" event), so that waits for evidence that redoing actually works.
+near-copies, or most runs would end early. Normal chat's Redo retries near-copies only, not stock phrases (see "A redo
+that repeats itself").
 
 **What counts as a repeat.** `isRepeat` is word-set overlap >= 0.8 *or* `repeatedSequenceShare` >= 0.4: the share of the
 reply's 5-word sequences already used in the last 6 replies. Overlap misses a paraphrase loop that says the same things in

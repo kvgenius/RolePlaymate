@@ -48,6 +48,8 @@ interface Props {
    * an automated run also writes the persona's line, and shows the persona then. */
   typingAs?: 'character' | 'persona';
   isRegenerating: boolean;
+  /** The redo in flight repeated an earlier version and is being generated again. */
+  isRetryingRepeat?: boolean;
   variants: MessageVariant[];
   onRegenerate: () => void;
   onSelectVariant: (variantId: string) => void;
@@ -102,6 +104,7 @@ export default function MessageList({
   isGenerating,
   typingAs = 'character',
   isRegenerating,
+  isRetryingRepeat = false,
   variants,
   onRegenerate,
   onSelectVariant,
@@ -413,6 +416,11 @@ export default function MessageList({
           </Bubble>
         );
       })}
+      {isRetryingRepeat && (
+        <div className="chat-repeat-note text-muted" role="status">
+          That came out the same as before. Trying again…
+        </div>
+      )}
       {streamingText ? (
         <Bubble
           role="assistant"

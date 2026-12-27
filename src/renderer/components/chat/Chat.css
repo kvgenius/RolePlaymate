@@ -1424,6 +1424,12 @@
 }
 
 /* One "Continue as ..." link per speaker who can take the next turn, in a wrapping row. */
+.chat-repeat-note {
+  align-self: flex-start;
+  margin: 2px 0 2px 74px;
+  font-size: 0.85rem;
+}
+
 .chat-continue-row {
   align-self: flex-start;
   display: flex;
