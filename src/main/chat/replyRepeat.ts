@@ -49,7 +49,18 @@ export function hotterOptions(options: OllamaOptions, attempt: number): OllamaOp
   };
 }
 
-/** The chat's whole test: a repeat of a recent turn's reply, or of another version of the same message. */
-export function isStaleReply(text: string, recent: string[], versions: string[]): boolean {
-  return isRepeat(text, recent) || (versions.length > 0 && isSameAsVariant(text, versions));
+/** A new reply that says again what an earlier turn said: the near-copy test against the recent replies, plus
+ * a word-for-word match with the one just before it, however short. `recent` is oldest first. */
+export function repeatsEarlierTurn(text: string, recent: string[]): boolean {
+  return isRepeat(text, recent) || (recent.length > 0 && isSameAsVariant(text, recent.slice(-1)));
+}
+
+const NO_REPEAT_NOTE =
+  '[Your last draft repeated one of your earlier replies in this conversation. Do not repeat prior turns: no reusing their lines, gestures or actions. React to what was just said with something new. Never mention or quote this note.]';
+
+/** The request with the note at its very end. Only for a repeat of an earlier turn, which the model can see in
+ * the history; it never sees rejected drafts, so a repeat of those gets no note. */
+export function withNoRepeatNote<T extends { content: string }>(messages: T[]): T[] {
+  const last = messages.at(-1);
+  return last ? [...messages.slice(0, -1), { ...last, content: `${last.content}\n\n${NO_REPEAT_NOTE}` }] : messages;
 }
