@@ -332,12 +332,19 @@ export default function Chat() {
   // Global reply-style toggles (Chat Settings) -- not per-conversation, so they can be flipped
   // live and compared against the same chat rather than needing a fresh conversation per test.
   const [conciseReplies, setConciseRepliesState] = useState(false);
+  const [takeLead, setTakeLeadState] = useState(false);
   const [narrationPov, setNarrationPovState] = useState<'first' | 'third' | null>(null);
 
   useEffect(() => {
     void window.electronAPI.chatStyle.getConcise().then(setConciseRepliesState);
+    void window.electronAPI.chatStyle.getTakeLead().then(setTakeLeadState);
     void window.electronAPI.chatStyle.getPov().then(setNarrationPovState);
   }, []);
+
+  const handleTakeLeadChange = (value: boolean) => {
+    setTakeLeadState(value);
+    void window.electronAPI.chatStyle.setTakeLead(value);
+  };
 
   const handleConciseRepliesChange = (value: boolean) => {
     setConciseRepliesState(value);
@@ -1992,6 +1999,8 @@ export default function Chat() {
               onSamplersChange={setSamplers}
               keepForever={keepForever}
               onKeepForeverChange={(keep) => void handleKeepForeverChange(keep)}
+              takeLead={takeLead}
+              onTakeLeadChange={handleTakeLeadChange}
               conciseReplies={conciseReplies}
               onConciseRepliesChange={handleConciseRepliesChange}
               narrationPov={narrationPov}

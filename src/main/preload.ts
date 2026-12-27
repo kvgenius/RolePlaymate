@@ -128,6 +128,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
   },
 
   chatStyle: {
+    getTakeLead: () => ipcRenderer.invoke('chatStyle:getTakeLead'),
+    setTakeLead: (value: boolean) => ipcRenderer.invoke('chatStyle:setTakeLead', value),
     getConcise: () => ipcRenderer.invoke('chatStyle:getConcise'),
     setConcise: (value: boolean) => ipcRenderer.invoke('chatStyle:setConcise', value),
     getSceneSuggestions: () => ipcRenderer.invoke('chatStyle:getSceneSuggestions'),

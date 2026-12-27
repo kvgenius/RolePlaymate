@@ -185,6 +185,8 @@ declare global {
         set: (voice: CharacterTtsVoice | null) => Promise<{ success: boolean }>;
       };
       chatStyle: {
+        getTakeLead: () => Promise<boolean>;
+        setTakeLead: (value: boolean) => Promise<{ success: boolean }>;
         getConcise: () => Promise<boolean>;
         setConcise: (value: boolean) => Promise<{ success: boolean }>;
         getSceneSuggestions: () => Promise<boolean>;
