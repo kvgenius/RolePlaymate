@@ -73,6 +73,7 @@ import {
   TtsRevealCloneFolderResult,
 } from '../shared/types/tts';
 import { HardwareSnapshot } from '../shared/types/hardware';
+import { GpuStats } from '../shared/types/gpuStats';
 import { ImageCrop, ImageCropLocation, SetImageCropInput } from '../shared/types/imageCrop';
 
 type EncryptionResult = { ok: true; enabled: boolean } | { ok: false; error: string };
@@ -489,6 +490,7 @@ declare global {
         getVersion: () => Promise<string>;
       };
       hardware: {
+        getGpuStats: () => Promise<GpuStats | null>;
         getSnapshot: () => Promise<HardwareSnapshot>;
       };
       updates: {

@@ -26,6 +26,7 @@ import { useSpeedTestRunning } from '../hooks/useSpeedTestRunning';
 import { useAutomation } from '../hooks/useAutomation';
 import { useChatTimer } from '../hooks/useChatTimer';
 import ChatTimer from '../components/chat/ChatTimer';
+import GpuGauge from '../components/chat/GpuGauge';
 import ImagePickerSelect from '../components/chat/ImagePickerSelect';
 import ConversationMenu from '../components/chat/ConversationMenu';
 import { nextGroupSpeaker } from '../../shared/utils/groupSpeaker';
@@ -1571,6 +1572,7 @@ export default function Chat() {
             {conversationId && (
               <div className="chat-conversation-toolbar">
                 {showTimer ? <ChatTimer seconds={chatTimer.seconds} running={chatTimer.running} /> : <span />}
+                <GpuGauge generating={session.isGenerating || automation.automatingHere} />
                 <ConversationMenu
                   onDuplicate={() => void handleDuplicateConversation()}
                   onBranch={() => void handleBranchConversation()}

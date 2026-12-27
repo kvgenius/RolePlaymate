@@ -313,6 +313,100 @@
   align-self: flex-end;
 }
 
+/* Live graphics memory and load. Quiet while the card idles; the dot, trace and rim light up while it works. */
+.gpu-gauge {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 3px 12px;
+  border: 1px solid var(--color-border);
+  border-radius: 999px;
+  background: var(--color-surface);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  color: var(--color-text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  cursor: default;
+  transition: border-color 0.3s, box-shadow 0.3s;
+}
+
+.gpu-gauge-active {
+  border-color: var(--color-accent-green);
+  box-shadow: 0 0 12px color-mix(in srgb, var(--color-accent-green) 35%, transparent);
+}
+
+.gpu-gauge-dot {
+  width: 7px;
+  height: 7px;
+  flex: 0 0 auto;
+  border-radius: 50%;
+  background: var(--color-border);
+}
+
+.gpu-gauge-active .gpu-gauge-dot {
+  background: var(--color-accent-green);
+  animation: gpu-gauge-pulse 1s ease-in-out infinite;
+}
+
+@keyframes gpu-gauge-pulse {
+  50% { opacity: 0.35; }
+}
+
+.gpu-gauge-label {
+  font-weight: 700;
+  letter-spacing: 0.08em;
+}
+
+.gpu-gauge-trace {
+  width: 72px;
+  height: 18px;
+}
+
+.gpu-gauge-trace polyline {
+  fill: none;
+  stroke: var(--color-text-muted);
+  stroke-width: 1.5;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}
+
+.gpu-gauge-active .gpu-gauge-trace polyline {
+  stroke: var(--color-accent-green);
+}
+
+.gpu-gauge-load {
+  min-width: 4ch;
+  text-align: right;
+  color: var(--color-text);
+}
+
+.gpu-gauge-meter {
+  width: 90px;
+  height: 6px;
+  border-radius: 3px;
+  overflow: hidden;
+  background: var(--color-bg-hover);
+}
+
+.gpu-gauge-fill {
+  display: block;
+  height: 100%;
+  border-radius: 3px;
+  background: linear-gradient(90deg, var(--color-accent-blue), var(--color-accent-green));
+  transition: width 0.4s ease;
+}
+
+.gpu-gauge-full .gpu-gauge-fill {
+  background: var(--color-accent-red);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .gpu-gauge-active .gpu-gauge-dot { animation: none; }
+  .gpu-gauge-fill { transition: none; }
+}
+
 /* Time actively spent in the chat; dims when paused. */
 .chat-timer {
   display: inline-flex;
