@@ -16,7 +16,7 @@ import {
   MemoryRetrievalOptions,
   MemoryWithEmbedding,
 } from './memoryRetrieval';
-import { extractMemories, pickSemanticallyNew, whyUnfit } from './memoryExtraction';
+import { extractMemories, pickSemanticallyNew, whyUnfit, Exchange } from './memoryExtraction';
 import { SCENE_CHECK_EVERY, buildSceneCheckPrompt, parseSceneSuggestion } from './sceneSuggestion';
 import { CONCISE_MAX_TOKENS, finalizeReply } from './replyFormatting';
 import { suggestPersonaReply, SuggestionExtras } from './suggestReply';
@@ -259,7 +259,7 @@ export class ChatSessionManager {
   private memoryUseLog = new Map<string, string[][]>();
   /** Exchanges finished since memories were last extracted, per conversation (in memory only: a restart just
    * waits for the next full batch). */
-  private extractionBuffer = new Map<string, { userMessage: string; aiResponse: string }[]>();
+  private extractionBuffer = new Map<string, Exchange[]>();
 
   /**
    * Called when post-turn extraction stored new memories.
@@ -1872,7 +1872,12 @@ export class ChatSessionManager {
       // since the last time, which is also where "this will still matter" can actually be judged.
       const waiting = [
         ...(this.extractionBuffer.get(session.conversationId) ?? []),
-        { userMessage: pending.userMessage ?? '', aiResponse: finalContent },
+        {
+          userMessage: pending.userMessage ?? '',
+          aiResponse: finalContent,
+          userName: pending.promptInputs?.personaName ?? undefined,
+          characterName: pending.characterName,
+        },
       ];
       if (waiting.length < EXTRACT_EVERY) {
         this.extractionBuffer.set(session.conversationId, waiting);
@@ -1967,7 +1972,7 @@ export class ChatSessionManager {
   private async extract(
     turn: { conversationId: string; model: string; messageId: string },
     characterSheet: string,
-    exchanges: { userMessage: string; aiResponse: string }[]
+    exchanges: Exchange[]
   ): Promise<ConversationMemory[]> {
     try {
       const existing = this.conversations.listMemories(turn.conversationId);
