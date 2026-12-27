@@ -278,7 +278,9 @@ export async function retrieveMemories(
   memories: MemoryWithEmbedding[],
   options: MemoryRetrievalOptions = {},
   /** In how many recent turns each memory was injected (see SelectionContext). */
-  recentUses?: ReadonlyMap<string, number>
+  recentUses?: ReadonlyMap<string, number>,
+  /** The turn's Stop: an aborted embed call fails at once, and retrieval degrades as for any embed failure. */
+  signal?: AbortSignal
 ): Promise<RetrievalOutcome> {
   const { embeddingModel } = { ...DEFAULT_MEMORY_OPTIONS, ...options };
 
@@ -309,7 +311,7 @@ export async function retrieveMemories(
 
   try {
     const inputs = [query, ...stale.map((entry) => entry.memory.content)];
-    const embeddings = await ollama.embed(embeddingModel, inputs);
+    const embeddings = await ollama.embed(embeddingModel, inputs, signal);
     if (embeddings.length !== inputs.length) {
       throw new Error(
         `embedding model returned ${embeddings.length} vectors for ${inputs.length} inputs`
