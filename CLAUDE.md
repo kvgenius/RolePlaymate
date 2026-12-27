@@ -459,9 +459,10 @@ beats the picker).
 
 **A redo that repeats itself is retried.** The chat's Redo compares the new reply with every version the message
 already has (`isSameAsVariant`, `chat/replyRepeat.ts`: the automated run's near-copy test, plus a word-for-word match at
-any length) and generates it again up to `MAX_REPEAT_RETRIES` times, hotter each time (`hotterOptions`). The reply
+any length) and keeps generating, hotter each time (`hotterOptions`, capped), until one differs. There is deliberately no
+limit (the user's call); Stop ends it and saves nothing. The reply
 streams live, so a `restart` stream event clears the rejected text and the transcript says it is trying again. Rejected
-attempts are not saved or timed; the last attempt is kept even if it still repeats. No text is added to the prompt.
+attempts are not saved or timed. No text is added to the prompt.
 Editing the message behind a reply does not do this.
 
 **Continue.** A continuation used to send the model a conversation that *ended on its own
