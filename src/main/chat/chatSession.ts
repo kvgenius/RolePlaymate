@@ -34,7 +34,7 @@ import {
   getNarrationPov,
 } from '../dbLocation';
 import { buildContinuationCue, buildStyleReminder } from './styleReminder';
-import { MAX_REPEAT_RETRIES, hotterOptions, isSameAsVariant } from './replyRepeat';
+import { hotterOptions, isSameAsVariant } from './replyRepeat';
 import { TEMPLATE_TAGS } from './promptTemplates';
 
 /**
@@ -1084,7 +1084,8 @@ export class ChatSessionManager {
       };
 
       let reply = await attemptReply(0);
-      for (let attempt = 1; onRepeatRetry && attempt <= MAX_REPEAT_RETRIES; attempt++) {
+      // No limit: a redo that hands back a version the user already has is no redo. Stop is the way out.
+      for (let attempt = 1; onRepeatRetry; attempt++) {
         if (!isSameAsVariant(reply.content, earlier)) break;
         onRepeatRetry();
         reply = await attemptReply(attempt);

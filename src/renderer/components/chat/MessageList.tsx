@@ -418,7 +418,7 @@ export default function MessageList({
       })}
       {isRetryingRepeat && (
         <div className="chat-repeat-note text-muted" role="status">
-          That came out the same as before. Trying again…
+          That came out the same as before. Trying again… (Stop to give up)
         </div>
       )}
       {streamingText ? (
