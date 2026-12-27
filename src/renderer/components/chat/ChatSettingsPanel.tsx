@@ -45,6 +45,8 @@ interface Props {
   onSamplersChange: (next: Samplers) => void;
   keepForever: boolean;
   onKeepForeverChange: (keep: boolean) => void;
+  takeLead: boolean;
+  onTakeLeadChange: (value: boolean) => void;
   conciseReplies: boolean;
   onConciseRepliesChange: (value: boolean) => void;
   narrationPov: 'first' | 'third' | null;
@@ -123,6 +125,8 @@ export default function ChatSettingsPanel({
   onSamplersChange,
   keepForever,
   onKeepForeverChange,
+  takeLead,
+  onTakeLeadChange,
   conciseReplies,
   onConciseRepliesChange,
   narrationPov,
@@ -500,6 +504,11 @@ export default function ChatSettingsPanel({
             onChange={(e) => onConciseRepliesChange(e.target.checked)}
           />
           Nudge replies to be shorter and more conversational
+        </label>
+
+        <label className="chat-settings-checkbox">
+          <input type="checkbox" checked={takeLead} onChange={(e) => onTakeLeadChange(e.target.checked)} />
+          Nudge characters to take the lead instead of asking what's next
         </label>
 
         <label className="chat-settings-field">

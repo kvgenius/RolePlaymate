@@ -28,6 +28,7 @@ import { ConversationMemory } from '../../shared/types/conversationMemory';
 import { ModelSamplerService } from '../database/modelSamplerService';
 import {
   getConciseReplies,
+  getTakeLead,
   getConfiguredMemoryEmbeddingModel,
   getConfiguredMemoryExtractionModel,
   getSceneSuggestionsEnabled,
@@ -221,6 +222,7 @@ export function withStyleReminder(
     charName,
     personaName: personaName?.trim() || 'User',
     concise: getConciseReplies(),
+    takeLead: getTakeLead(),
     pov: getNarrationPov(),
     otherCharacters,
     directions,

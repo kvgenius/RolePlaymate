@@ -63,6 +63,9 @@ interface AppConfig {
    * turns. Global rather than per-conversation on purpose -- toggled live from Chat Settings so
    * the same conversation can be A/B tested against itself without an app restart. */
   conciseReplies?: boolean;
+  /** When true, the reply guidance tells characters to drive the scene instead of asking what next.
+   * Global, like conciseReplies. */
+  takeLead?: boolean;
   /** Narration point-of-view nudge for character replies. Unset leaves the model's own default
    * alone. Global for the same reason conciseReplies is. */
   narrationPov?: 'first' | 'third';
@@ -599,6 +602,20 @@ export function setSceneSuggestionsEnabled(value: boolean): void {
   const config = readConfig();
   if (value) delete config.sceneSuggestions;
   else config.sceneSuggestions = false;
+  writeConfig(config);
+}
+
+export function getTakeLead(): boolean {
+  return readConfig().takeLead === true;
+}
+
+export function setTakeLead(value: boolean): void {
+  const config = readConfig();
+  if (value) {
+    config.takeLead = true;
+  } else {
+    delete config.takeLead;
+  }
   writeConfig(config);
 }
 

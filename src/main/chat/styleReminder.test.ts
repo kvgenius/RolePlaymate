@@ -45,3 +45,10 @@ test('the continuation note is the plain one: it asks for something new and neve
   assert.match(cue, /something NEW/);
   assert.doesNotMatch(cue, /stopped at/);
 });
+
+test('the take-the-lead line appears only when the toggle is on', () => {
+  assert.doesNotMatch(buildStyleReminder(base), /Take the lead/);
+  const text = buildStyleReminder({ ...base, takeLead: true });
+  assert.match(text, /Take the lead: Mara/);
+  assert.match(text, /never write Tom's words or actions/);
+});

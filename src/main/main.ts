@@ -59,6 +59,8 @@ import {
   getChatRetentionState,
   getConciseReplies,
   setConciseReplies,
+  getTakeLead,
+  setTakeLead,
   getNarrationPov,
   setNarrationPov,
   getAssistantSettings,
@@ -1685,6 +1687,13 @@ function registerIPCHandlers() {
   ipcMain.handle('narratorVoice:set', (_, voice: CharacterTtsVoice | null) => {
     guardTtsVoice(voice);
     setNarratorVoice(voice);
+    return { success: true };
+  });
+
+  ipcMain.handle('chatStyle:getTakeLead', () => getTakeLead());
+
+  ipcMain.handle('chatStyle:setTakeLead', (_, value: boolean) => {
+    setTakeLead(value === true);
     return { success: true };
   });
 

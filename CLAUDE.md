@@ -457,6 +457,10 @@ one at a time, since a reply has one speaker; the "＋ Add..." dropdown pins oth
 currently holds (`continueOptions` in `Chat.tsx`; `handleContinue` takes an optional speaker that
 beats the picker).
 
+**Take the lead** (Chat Settings -> reply style, `takeLead` in `app-config.json`, global, off by default) adds one
+line to the end-of-prompt reply guidance telling the character to decide and act instead of asking the user what next.
+It is opt-in and sits on top of the existing prompt; the character instructions' "stop and wait" wording is unchanged.
+
 **A redo that repeats itself is retried.** The chat's Redo compares the new reply with every version the message
 already has (`isSameAsVariant`, `chat/replyRepeat.ts`: the automated run's near-copy test, plus a word-for-word match at
 any length) and keeps generating, hotter each time (`hotterOptions`, capped), until one differs. There is deliberately no

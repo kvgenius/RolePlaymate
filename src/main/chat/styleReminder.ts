@@ -2,6 +2,8 @@ export interface StyleReminderInput {
   charName: string;
   personaName: string;
   concise: boolean;
+  /** The "take the lead" Chat Settings toggle: the character drives the scene rather than asking what next. */
+  takeLead?: boolean;
   pov: 'first' | 'third' | null;
   /** The other characters in a group conversation; empty or absent for a one-character chat. */
   otherCharacters?: string[];
@@ -32,6 +34,7 @@ export function buildStyleReminder({
   charName,
   personaName,
   concise,
+  takeLead = false,
   pov,
   otherCharacters = [],
   directions,
@@ -98,6 +101,14 @@ export function buildStyleReminder({
   if (concise) {
     lines.push(
       `Length: keep this reply SHORT -- 2 to 4 sentences (about 50 words) in one paragraph: one brief action or thought, then a line or two of dialogue. Earlier replies in this chat ran far too long; do not match their length. Ask at most one question, and only if it fits.`
+    );
+  }
+
+  // Opt-in. The character instructions tell the model to stop and wait for the user, and a question is the
+  // easiest way to do that; this comes after them and after the length line's "at most one question".
+  if (takeLead) {
+    lines.push(
+      `Take the lead: ${charName} has their own wants and makes their own choices. Decide what happens next and do it -- start something, reveal something, or change the situation -- instead of asking ${personaName} what to do, whether this is right, or what is next. End on ${charName}'s own action or statement, not a question, unless ${charName} truly needs an answer. Still never write ${personaName}'s words or actions.`
     );
   }
 
