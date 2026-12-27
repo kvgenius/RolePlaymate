@@ -2917,7 +2917,8 @@ function registerChatHandlers() {
             directions: request.directions,
             samplers: request.samplers,
           },
-          (text) => send({ streamId, type: 'token', text })
+          (text) => send({ streamId, type: 'token', text }),
+          () => send({ streamId, type: 'restart' })
         );
         send({ streamId, type: 'done', message, debug, userMessage });
       } catch (error) {
@@ -3016,7 +3017,8 @@ function registerChatHandlers() {
               directions: request.directions,
               samplers: request.samplers,
             },
-            (text) => send({ streamId, type: 'token', text })
+            (text) => send({ streamId, type: 'token', text }),
+            () => send({ streamId, type: 'restart' })
           );
           send({ streamId, type: 'variantDone', message, debug, userMessage });
         } catch (error) {
@@ -3066,7 +3068,8 @@ function registerChatHandlers() {
               recordDirections: request.recordDirections === true,
               samplers: request.samplers,
             },
-            (text) => send({ streamId, type: 'token', text })
+            (text) => send({ streamId, type: 'token', text }),
+            () => send({ streamId, type: 'restart' })
           );
           send({ streamId, type: 'done', message, debug, userMessage });
         } catch (error) {
@@ -3121,7 +3124,8 @@ function registerChatHandlers() {
               directions: request.directions,
               samplers: request.samplers,
             },
-            (text) => send({ streamId, type: 'token', text })
+            (text) => send({ streamId, type: 'token', text }),
+            () => send({ streamId, type: 'restart' })
           );
           send({ streamId, type: 'done', message, debug, userMessage });
         } catch (error) {

@@ -35,7 +35,7 @@ import {
   getNarrationPov,
 } from '../dbLocation';
 import { buildContinuationCue, buildStyleReminder } from './styleReminder';
-import { hotterOptions, isSameAsVariant } from './replyRepeat';
+import { RECENT_REPLY_WINDOW, hotterOptions, isStaleReply, withRetryNote } from './replyRepeat';
 import { TEMPLATE_TAGS } from './promptTemplates';
 
 /**
@@ -741,7 +741,8 @@ export class ChatSessionManager {
    */
   async generate(
     request: GenerateRequest,
-    onToken: (text: string) => void
+    onToken: (text: string) => void,
+    onRepeatRetry?: () => void
   ): Promise<GenerateResult> {
     const session = this.getSession(request.conversationId);
     if (session.abort) {
@@ -772,7 +773,8 @@ export class ChatSessionManager {
       if (isDirectionsOnly(last)) {
         return this.continueAsCharacter(
           { ...request, directions: request.directions?.trim() ? request.directions : (last.directions ?? undefined) },
-          onToken
+          onToken,
+          onRepeatRetry
         );
       }
       // Fresh directions typed for this reply are kept on the message, like any sent with one.
@@ -884,25 +886,25 @@ export class ChatSessionManager {
     session.abort = controller;
 
     try {
-      const startedAt = Date.now();
-      const result = await this.ollama.chat({
-        model: request.model,
-        messages,
-        options,
-        signal: controller.signal,
-        onToken,
-      });
-      const generationMs = Date.now() - startedAt;
-
       // Post-processing is trim() only, as in the source. Anything more (stripping name
       // prefixes, collapsing whitespace) silently mangles legitimate output. The one exception
       // is a group conversation's own "Name:" label -- see stripSelfLabel.
       // The label is stripped from the raw text first: finalizeReply's markdown formatting would
       // otherwise turn "Name:" into "*Name:*" before it could be recognised.
-      const content = finalizeReply(groupTurn ? stripSelfLabel(result.content, built.characterName) : result.content, {
-        concise,
-        evalCount: result.evalCount,
-        numPredict: options.num_predict,
+      const { result, content, generationMs, sent } = await this.generateFresh({
+        conversationId: request.conversationId,
+        model: request.model,
+        messages,
+        options,
+        signal: controller.signal,
+        onToken,
+        onRepeatRetry,
+        finalize: (result, numPredict) =>
+          finalizeReply(groupTurn ? stripSelfLabel(result.content, built.characterName) : result.content, {
+            concise,
+            evalCount: result.evalCount,
+            numPredict,
+          }),
       });
 
       const debug: ChatDebugInfo = {
@@ -918,7 +920,7 @@ export class ChatSessionManager {
         userMessage: userText,
         historyTurns,
         historyLength: historyTurns.length,
-        fullPrompt: renderMessagesForDebug(messages),
+        fullPrompt: renderMessagesForDebug(sent),
         stopPhrases: built.stopPhrases,
         rawResponse: result.content,
         cleanedResponse: content,
@@ -968,6 +970,53 @@ export class ChatSessionManager {
       // equivalent flag set when generation threw, which stuck the UI in "generating"
       // permanently with no way out but a restart.
       session.abort = null;
+    }
+  }
+
+  /**
+   * One reply from the model. Given `onRepeatRetry` (the chat's own buttons; automated runs have their own
+   * loop), a reply that repeats what the character already said -- in the last few turns, or in another
+   * version of the message being replaced -- is thrown away and generated again, hotter, until one differs.
+   * There is deliberately no limit: Stop aborts the signal every attempt shares. `onRepeatRetry` is called
+   * before each retry so the screen can drop what had streamed. Only the kept attempt is saved and timed.
+   */
+  private async generateFresh(input: {
+    conversationId: string;
+    /** The message this reply becomes a new version of; absent for a brand-new message. */
+    replacing?: string;
+    model: string;
+    messages: OllamaChatMessage[];
+    options: OllamaOptions;
+    signal: AbortSignal;
+    onToken: (text: string) => void;
+    onRepeatRetry?: () => void;
+    finalize: (result: Awaited<ReturnType<OllamaClient['chat']>>, numPredict: number | undefined) => string;
+  }) {
+    const { conversationId, replacing, model, messages, signal, onToken, onRepeatRetry, finalize } = input;
+    const recent = onRepeatRetry
+      ? this.conversations
+          .getMessages(conversationId)
+          .filter((message) => message.role === 'assistant' && message.id !== replacing)
+          .slice(-RECENT_REPLY_WINDOW)
+          .map((message) => message.content)
+      : [];
+    const versions =
+      onRepeatRetry && replacing
+        ? [
+            this.conversations.getMessage(replacing)?.content ?? '',
+            ...this.conversations.getVariants(replacing).map((variant) => variant.content),
+          ].filter((text) => text.trim())
+        : [];
+
+    for (let attempt = 0; ; attempt++) {
+      const options = attempt === 0 ? input.options : hotterOptions(input.options, attempt);
+      const startedAt = Date.now();
+      const sent = withRetryNote(messages, attempt);
+      const result = await this.ollama.chat({ model, messages: sent, options, signal, onToken });
+      const generationMs = Date.now() - startedAt;
+      const content = finalize(result, options.num_predict);
+      if (!onRepeatRetry || !isStaleReply(content, recent, versions)) return { result, content, generationMs, sent };
+      onRepeatRetry();
     }
   }
 
@@ -1059,40 +1108,21 @@ export class ChatSessionManager {
     session.abort = controller;
 
     try {
-      // The versions this reply already has, including what is on screen now.
-      const earlier = onRepeatRetry
-        ? [
-            this.conversations.getMessage(pending.assistantMessageId)?.content ?? '',
-            ...this.conversations.getVariants(pending.assistantMessageId).map((variant) => variant.content),
-          ].filter((text) => text.trim())
-        : [];
-      // Only the attempt that is kept is saved and timed. Stop aborts the signal every attempt shares.
-      const attemptReply = async (attempt: number) => {
-        const attemptOptions = attempt === 0 ? options : hotterOptions(options, attempt);
-        const startedAt = Date.now();
-        const result = await this.ollama.chat({
-          model: effectiveModel,
-          messages,
-          options: attemptOptions,
-          signal: controller.signal,
-          onToken,
-        });
-        const generationMs = Date.now() - startedAt;
-        const content = finalizeReply(
-          pending.replayMessages ? stripSelfLabel(result.content, pending.characterName) : result.content,
-          { concise, evalCount: result.evalCount, numPredict: attemptOptions.num_predict }
-        );
-        return { result, content, generationMs };
-      };
-
-      let reply = await attemptReply(0);
-      // No limit: a redo that hands back a version the user already has is no redo. Stop is the way out.
-      for (let attempt = 1; onRepeatRetry; attempt++) {
-        if (!isSameAsVariant(reply.content, earlier)) break;
-        onRepeatRetry();
-        reply = await attemptReply(attempt);
-      }
-      const { result, content, generationMs } = reply;
+      const { result, content, generationMs, sent } = await this.generateFresh({
+        conversationId,
+        replacing: pending.assistantMessageId,
+        model: effectiveModel,
+        messages,
+        options,
+        signal: controller.signal,
+        onToken,
+        onRepeatRetry,
+        finalize: (result, numPredict) =>
+          finalizeReply(
+            pending.replayMessages ? stripSelfLabel(result.content, pending.characterName) : result.content,
+            { concise, evalCount: result.evalCount, numPredict }
+          ),
+      });
 
       // A message from before redo support has no variant of its own yet -- back one out of
       // its current content first, or selecting the new variant below would lose it for good.
@@ -1136,7 +1166,7 @@ export class ChatSessionManager {
         ...(refreshed
           ? { baseSystemPrompt: refreshed.baseSystemPrompt, characterInstructions: refreshed.characterInstructions }
           : {}),
-        fullPrompt: renderMessagesForDebug(messages),
+        fullPrompt: renderMessagesForDebug(sent),
         rawResponse: result.content,
         cleanedResponse: content,
         inputTokens: result.promptEvalCount,
@@ -1186,7 +1216,8 @@ export class ChatSessionManager {
    */
   async editPriorUserMessage(
     request: GenerateRequest & { messageId: string },
-    onToken: (text: string) => void
+    onToken: (text: string) => void,
+    onRepeatRetry?: () => void
   ): Promise<GenerateResult> {
     const session = this.getSession(request.conversationId);
     if (session.abort) {
@@ -1304,21 +1335,23 @@ export class ChatSessionManager {
     session.abort = controller;
 
     try {
-      const startedAt = Date.now();
-      const result = await this.ollama.chat({
+      // The label is stripped from the raw text first: finalizeReply's markdown formatting would
+      // otherwise turn "Name:" into "*Name:*" before it could be recognised.
+      const { result, content, generationMs, sent } = await this.generateFresh({
+        conversationId: request.conversationId,
+        replacing: pending.assistantMessageId,
         model: request.model,
         messages,
         options,
         signal: controller.signal,
         onToken,
-      });
-      const generationMs = Date.now() - startedAt;
-      // The label is stripped from the raw text first: finalizeReply's markdown formatting would
-      // otherwise turn "Name:" into "*Name:*" before it could be recognised.
-      const content = finalizeReply(groupTurn ? stripSelfLabel(result.content, built.characterName) : result.content, {
-        concise,
-        evalCount: result.evalCount,
-        numPredict: options.num_predict,
+        onRepeatRetry,
+        finalize: (result, numPredict) =>
+          finalizeReply(groupTurn ? stripSelfLabel(result.content, built.characterName) : result.content, {
+            concise,
+            evalCount: result.evalCount,
+            numPredict,
+          }),
       });
 
       const debug: ChatDebugInfo = {
@@ -1334,7 +1367,7 @@ export class ChatSessionManager {
         userMessage: trimmed,
         historyTurns,
         historyLength: historyTurns.length,
-        fullPrompt: renderMessagesForDebug(messages),
+        fullPrompt: renderMessagesForDebug(sent),
         stopPhrases: built.stopPhrases,
         rawResponse: result.content,
         cleanedResponse: content,
@@ -1398,7 +1431,7 @@ export class ChatSessionManager {
    * The new message becomes pending exactly like a normal reply -- redoable and editable until
    * the next real turn or continuation folds it into history.
    */
-  async continueAsCharacter(request: ContinueRequest, onToken: (text: string) => void): Promise<GenerateResult> {
+  async continueAsCharacter(request: ContinueRequest, onToken: (text: string) => void, onRepeatRetry?: () => void): Promise<GenerateResult> {
     const session = this.getSession(request.conversationId);
     if (session.abort) {
       throw new Error('A response is already being generated for this conversation');
@@ -1517,21 +1550,22 @@ export class ChatSessionManager {
     session.abort = controller;
 
     try {
-      const startedAt = Date.now();
-      const result = await this.ollama.chat({
+      // The label is stripped from the raw text first: finalizeReply's markdown formatting would
+      // otherwise turn "Name:" into "*Name:*" before it could be recognised.
+      const { result, content, generationMs, sent } = await this.generateFresh({
+        conversationId: request.conversationId,
         model: request.model,
         messages,
         options,
         signal: controller.signal,
         onToken,
-      });
-      const generationMs = Date.now() - startedAt;
-      // The label is stripped from the raw text first: finalizeReply's markdown formatting would
-      // otherwise turn "Name:" into "*Name:*" before it could be recognised.
-      const content = finalizeReply(groupTurn ? stripSelfLabel(result.content, built.characterName) : result.content, {
-        concise,
-        evalCount: result.evalCount,
-        numPredict: options.num_predict,
+        onRepeatRetry,
+        finalize: (result, numPredict) =>
+          finalizeReply(groupTurn ? stripSelfLabel(result.content, built.characterName) : result.content, {
+            concise,
+            evalCount: result.evalCount,
+            numPredict,
+          }),
       });
 
       const debug: ChatDebugInfo = {
@@ -1547,7 +1581,7 @@ export class ChatSessionManager {
         userMessage: '',
         historyTurns,
         historyLength: historyTurns.length,
-        fullPrompt: renderMessagesForDebug(messages),
+        fullPrompt: renderMessagesForDebug(sent),
         stopPhrases: built.stopPhrases,
         rawResponse: result.content,
         cleanedResponse: content,

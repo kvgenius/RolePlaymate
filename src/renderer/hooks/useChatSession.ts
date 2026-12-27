@@ -20,7 +20,7 @@ export interface UseChatSession {
   /** True only while a redo is in flight -- distinct from isGenerating so the transcript knows
    * to replace the last bubble in place rather than append a new one underneath it. */
   isRegenerating: boolean;
-  /** True once the redo in flight has thrown away a reply that repeated an earlier version. */
+  /** True once the reply in flight has been thrown away for repeating and is being generated again. */
   isRetryingRepeat: boolean;
   /** Set on a failed turn. Never persisted -- see the note on error handling in chatSession. */
   error: string | null;
@@ -213,6 +213,7 @@ export function useChatSession(
     // a listener leaking on every remount.
     const unsubscribe = window.electronAPI.chat.onStream((event: ChatStreamEvent) => {
       if (event.streamId !== activeStreamId.current) return;
+      if (event.type !== 'token') setIsRetryingRepeat(event.type === 'restart');
 
       switch (event.type) {
         case 'token':
@@ -220,7 +221,6 @@ export function useChatSession(
           break;
         case 'restart':
           setStreamingText('');
-          setIsRetryingRepeat(true);
           break;
         case 'done':
           setMessages((current) => {
@@ -454,7 +454,6 @@ export function useChatSession(
       setStreamingText('');
       setIsGenerating(true);
       setIsRegenerating(true);
-      setIsRetryingRepeat(false);
 
       try {
         const { streamId } = await window.electronAPI.chat.regenerate({ conversationId, samplers, model });
@@ -587,8 +586,7 @@ export function useChatSession(
     streamingText,
     isGenerating,
     isRegenerating,
-    // Cleared by isRegenerating going false, so every way a redo can end resets it.
-    isRetryingRepeat: isRegenerating && isRetryingRepeat,
+    isRetryingRepeat,
     error,
     debug,
     debugHistory,

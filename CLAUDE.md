@@ -461,13 +461,15 @@ beats the picker).
 line to the end-of-prompt reply guidance telling the character to decide and act instead of asking the user what next.
 It is opt-in and sits on top of the existing prompt; the character instructions' "stop and wait" wording is unchanged.
 
-**A redo that repeats itself is retried.** The chat's Redo compares the new reply with every version the message
-already has (`isSameAsVariant`, `chat/replyRepeat.ts`: the automated run's near-copy test, plus a word-for-word match at
-any length) and keeps generating, hotter each time (`hotterOptions`, capped), until one differs. There is deliberately no
-limit (the user's call); Stop ends it and saves nothing. The reply
+**A reply that repeats itself is retried.** Send, Continue, "Reply as", Redo and edit-and-regenerate all go through
+`ChatSessionManager.generateFresh`: a reply that repeats one of the last `RECENT_REPLY_WINDOW` (6) replies (the
+automated run's near-copy test) or, when replacing a message, any of its versions (that test plus a word-for-word
+match at any length) is generated again, hotter each time (`hotterOptions`, capped), until one differs
+(`chat/replyRepeat.ts`). There is deliberately no limit (the user's call); Stop ends it and saves no reply. The reply
 streams live, so a `restart` stream event clears the rejected text and the transcript says it is trying again. Rejected
-attempts are not saved or timed. No text is added to the prompt.
-Editing the message behind a reply does not do this.
+attempts are not saved or timed. After two repeats (`withRetryNote`) a note telling the model not to repeat itself is
+also put at the end of the request; the debug record shows what was actually sent. Automated runs keep their own capped
+loop.
 
 **Continue.** A continuation used to send the model a conversation that *ended on its own
 previous reply* -- a second assistant turn straight after the first, with the reply guidance glued
@@ -754,7 +756,7 @@ is no longer sent, see "Repetition guard"). So the runner **redoes** a reply tha
 the near-copy redo. A redo names what was reused (`retryAvoid` -> "Your previous attempt ... reused ...") and samples
 harder (repeat penalty 1.25, `repeat_last_n` 512, frequency penalty 0.4, temperature up). A phrase still used after the
 redos is only **logged** (`stockPhraseHits`, shown in the export), never a strike: the 3-strike stop stays reserved for
-near-copies, or most runs would end early. Normal chat's Redo retries near-copies only, not stock phrases (see "A redo
+near-copies, or most runs would end early. Normal chat retries near-copies only, not stock phrases (see "A reply
 that repeats itself").
 
 **What counts as a repeat.** `isRepeat` is word-set overlap >= 0.8 *or* `repeatedSequenceShare` >= 0.4: the share of the
