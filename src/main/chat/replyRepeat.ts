@@ -53,17 +53,3 @@ export function hotterOptions(options: OllamaOptions, attempt: number): OllamaOp
 export function isStaleReply(text: string, recent: string[], versions: string[]): boolean {
   return isRepeat(text, recent) || (versions.length > 0 && isSameAsVariant(text, versions));
 }
-
-/** How many repeats in a row before the model is also told, in words, to stop. */
-const REPEATS_BEFORE_NOTE = 2;
-
-const RETRY_NOTE =
-  '[Your previous attempts at this reply repeated what had already been said. Do not repeat or rephrase any earlier reply: open differently, do something new, and use different words. Never mention or quote this note.]';
-
-/** The request for retry number `attempt`: unchanged at first, and once it has repeated twice, with a note at
- * the very end saying so. */
-export function withRetryNote<T extends { content: string }>(messages: T[], attempt: number): T[] {
-  const last = messages.at(-1);
-  if (attempt < REPEATS_BEFORE_NOTE || !last) return messages;
-  return [...messages.slice(0, -1), { ...last, content: `${last.content}\n\n${RETRY_NOTE}` }];
-}

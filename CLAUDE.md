@@ -467,9 +467,9 @@ automated run's near-copy test) or, when replacing a message, any of its version
 match at any length) is generated again, hotter each time (`hotterOptions`, capped), until one differs
 (`chat/replyRepeat.ts`). There is deliberately no limit (the user's call); Stop ends it and saves no reply. The reply
 streams live, so a `restart` stream event clears the rejected text and the transcript says it is trying again. Rejected
-attempts are not saved or timed. After two repeats (`withRetryNote`) a note telling the model not to repeat itself is
-also put at the end of the request; the debug record shows what was actually sent. Automated runs keep their own capped
-loop.
+attempts are not saved or timed. Only the sampler settings change between attempts: no
+text is added to the prompt (a "do not repeat" note was tried and removed, since the model never sees the rejected
+attempts). Automated runs keep their own capped loop.
 
 **Continue.** A continuation used to send the model a conversation that *ended on its own
 previous reply* -- a second assistant turn straight after the first, with the reply guidance glued

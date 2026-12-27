@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { hotterOptions, isSameAsVariant, isStaleReply, withRetryNote } from './replyRepeat';
+import { hotterOptions, isSameAsVariant, isStaleReply } from './replyRepeat';
 
 const first = 'She folds her arms and looks toward the harbour, saying nothing for a long while.';
 
@@ -31,14 +31,4 @@ test('a new turn that reuses most of the last reply is stale, a fresh one is not
     '*I stare at him in disbelief.* **"You\'re... seriously telling me that?"** *I stand up abruptly, my hands moving to my hips.*';
   assert.ok(isStaleReply(again, [before], []));
   assert.equal(isStaleReply('*I laugh and toss him the launch key.* **"Fine. You drive, then."**', [before], []), false);
-});
-
-test('the do-not-repeat note is added only after two repeats, to the last turn', () => {
-  const messages = [{ role: 'system', content: 'card' }, { role: 'user', content: 'why not?' }];
-  assert.equal(withRetryNote(messages, 0), messages);
-  assert.equal(withRetryNote(messages, 1), messages);
-  const noted = withRetryNote(messages, 2);
-  assert.match(noted[1].content, /^why not\?[\s\S]*Do not repeat/);
-  assert.equal(noted[0].content, 'card');
-  assert.equal(messages[1].content, 'why not?');
 });
