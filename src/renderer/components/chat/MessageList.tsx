@@ -48,7 +48,7 @@ interface Props {
    * an automated run also writes the persona's line, and shows the persona then. */
   typingAs?: 'character' | 'persona';
   isRegenerating: boolean;
-  /** The redo in flight repeated an earlier version and is being generated again. */
+  /** The reply in flight repeated an earlier one and is being generated again. */
   isRetryingRepeat?: boolean;
   variants: MessageVariant[];
   onRegenerate: () => void;
