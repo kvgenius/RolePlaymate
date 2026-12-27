@@ -27,8 +27,8 @@ import {
 } from '../../shared/types/automation';
 import { DEFAULT_MEMORY_OPTIONS } from './memoryRetrieval';
 import { summariseModelRun } from './benchmarkStats';
-import { textSimilarity } from './memoryExtraction';
-import { findOverusedPhrases, overusedHits, repeatedSequenceShare } from './phraseGuard';
+import { MAX_REPEAT_RETRIES, isRepeat } from './replyRepeat';
+import { findOverusedPhrases, overusedHits } from './phraseGuard';
 import { DEFAULT_HISTORY_LIMIT } from './chatSession';
 import { getConciseReplies, getConfiguredMemoryEmbeddingModel, getNarrationPov } from '../dbLocation';
 
@@ -107,27 +107,10 @@ export const SCRIPTED_LINES = [
   'Alright. Show me what you mean.',
 ];
 
-/** How much of the recent transcript a new line is compared against, how alike counts as a
- * repeat (word-set overlap), and how many redrafts / consecutive failures are tolerated. */
+/** How much of the recent transcript a new line is compared against, and how many consecutive failures
+ * are tolerated. What counts as a repeat is in replyRepeat.ts. */
 const REPEAT_WINDOW = 6;
-const REPEAT_SIMILARITY = 0.8;
-const MAX_REPEAT_RETRIES = 2;
 const MAX_REPEAT_STRIKES = 3;
-/** Very short lines ("Okay.") overlap trivially and are not worth redrafting over. */
-const REPEAT_MIN_WORDS = 6;
-/** A reply this much of which (by 5-word sequences) was already said in the recent replies counts as a
- * repeat even when no single earlier reply is close by word overlap: a paraphrase loop says the same
- * things in new words, in the same order. Calibrated on a 100-turn run (20 of 99 replies >= 0.5, and the
- * visibly looping ones 0.43 to 0.89). */
-const REPEAT_SEQUENCE_SHARE = 0.4;
-
-function isRepeat(text: string, recent: string[]): boolean {
-  if (text.split(/\s+/).filter(Boolean).length < REPEAT_MIN_WORDS) return false;
-  return (
-    recent.some((earlier) => textSimilarity(text, earlier) >= REPEAT_SIMILARITY) ||
-    repeatedSequenceShare(text, recent) >= REPEAT_SEQUENCE_SHARE
-  );
-}
 
 /**
  * Plays both sides of a one-character conversation for a fixed number of turns, and logs what the

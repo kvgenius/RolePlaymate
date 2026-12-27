@@ -2950,7 +2950,10 @@ function registerChatHandlers() {
           request.conversationId,
           (text) => send({ streamId, type: 'token', text }),
           request.samplers,
-          request.model
+          request.model,
+          true,
+          undefined,
+          () => send({ streamId, type: 'restart' })
         );
         send({ streamId, type: 'variantDone', message, debug });
       } catch (error) {

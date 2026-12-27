@@ -1,0 +1,25 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { hotterOptions, isSameAsVariant } from './replyRepeat';
+
+const first = 'She folds her arms and looks toward the harbour, saying nothing for a long while.';
+
+test('a near-copy of an earlier version counts as the same', () => {
+  assert.ok(isSameAsVariant(first.replace('long', 'very long'), ['Something else entirely happens here.', first]));
+});
+
+test('a short reply that is word for word an earlier version counts', () => {
+  assert.ok(isSameAsVariant('"Yes, of course."', ['Yes, of course.']));
+});
+
+test('a different reply does not count, nor does anything when there are no earlier versions', () => {
+  assert.equal(isSameAsVariant('"Get out," he snaps, and slams the ledger shut on the table.', [first]), false);
+  assert.equal(isSameAsVariant(first, []), false);
+});
+
+test('each retry runs hotter, capped, and never calmer than the user set', () => {
+  assert.ok(hotterOptions({ temperature: 0.8 }, 2).temperature! > hotterOptions({ temperature: 0.8 }, 1).temperature!);
+  assert.equal(hotterOptions({ temperature: 1.2 }, 2).temperature, 1.3);
+  assert.equal(hotterOptions({ temperature: 1.6 }, 1).temperature, 1.6);
+  assert.equal(hotterOptions({ repeat_penalty: 1.4 }, 1).repeat_penalty, 1.4);
+});
