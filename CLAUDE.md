@@ -235,6 +235,10 @@ one terminal event is always emitted, including when generation throws: the
 source left its generating flag set on an exception, which stuck the UI with no
 way out but a restart.
 
+**Stop covers the whole turn.** `session.abort` is set before memory retrieval (which can take a long time while
+Ollama loads a model), not just before generation, and its signal goes to the embed call. A turn stopped during
+preparation still reaches the model call, which fails at once, so the user's message is saved as usual.
+
 Errors are never persisted as assistant turns. The user's message is written
 before generation (so a crash can't lose it), the reply only on success -- the
 source wrote its error text into the transcript, poisoning the context of every

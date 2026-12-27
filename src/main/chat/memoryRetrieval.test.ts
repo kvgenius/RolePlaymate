@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { buildMemoryQuery, selectMemories } from './memoryRetrieval';
+import { buildMemoryQuery, selectMemories, retrieveMemories } from './memoryRetrieval';
 import type { ScoredMemory } from '../../shared/types/conversationMemory';
 
 let counter = 0;
@@ -97,4 +97,18 @@ test('with few memories the held slots do not leave a slot empty or take anythin
 test('the retrieval query is the recent scene, markup stripped, newest last', () => {
   const q = buildMemoryQuery([{ content: '*waves*' }, { content: 'Hello there' }], 'Yes.');
   assert.equal(q, 'waves\nHello there\nYes.');
+});
+
+test("the turn's Stop signal reaches the embed call", async () => {
+  const controller = new AbortController();
+  let seen: AbortSignal | undefined;
+  const ollama = {
+    embed: async (_model: string, input: string[], signal?: AbortSignal) => {
+      seen = signal;
+      return input.map(() => [1, 0]);
+    },
+  };
+  const one = { memory: { id: 'm', content: 'a fact', source: 'auto' }, embedding: null, embeddingModel: null };
+  await retrieveMemories(ollama as unknown as Parameters<typeof retrieveMemories>[0], 'query', [one as unknown as Parameters<typeof retrieveMemories>[2][number]], {}, undefined, controller.signal);
+  assert.equal(seen, controller.signal);
 });

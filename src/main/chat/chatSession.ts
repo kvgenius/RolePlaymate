@@ -802,90 +802,93 @@ export class ChatSessionManager {
 
     // Retrieval runs against the message being sent *and* the last few lines, so the query
     // describes the scene as it is now (see buildMemoryQuery).
-    const retrieval = await this.retrieve(
-      request.conversationId,
-      buildMemoryQuery(historyTurns, userText),
-      request.memories,
-      request.memoryOptions
-    );
-    const memoryTexts = retrieval
-      ? retrieval.result.selected.map((entry) => entry.memory.content)
-      : (request.memories ?? []);
-
-    // Lore is scanned against the recent transcript plus the message being sent, so an entry
-    // fires on what the scene is about now rather than on anything ever mentioned.
-    const characterLore = scanLore(
-      this.lorebooks.getEntriesForCharacter(request.characterId),
-      historyTurns,
-      userText
-    );
-    // Scanned separately, with its own budget, rather than merged into the character's
-    // entries before scanning -- a persona's history shouldn't lose its budget race to a
-    // character with a bigger book, and keeping the two scans independent is what makes that
-    // true regardless of either book's size.
-    const personaLoreResult = request.personaId
-      ? scanLore(this.lorebooks.getPersonalEntriesForCharacter(request.personaId), historyTurns, userText)
-      : null;
-
-    const { world: worldLore, personal: personalLore } = splitByScope(characterLore.selected);
-    const personaLore = personaLoreResult?.selected ?? [];
-
-    // Merged for the debug console, which shows one lore panel -- each entry still carries its
-    // own lorebookName ("Veridia's history" vs. "Clyde's history"), so whose memory it is stays
-    // visible even without a dedicated second panel.
-    const lore = personaLoreResult
-      ? {
-          selected: [...characterLore.selected, ...personaLoreResult.selected],
-          rejected: [...characterLore.rejected, ...personaLoreResult.rejected],
-          consideredCount: characterLore.consideredCount + personaLoreResult.consideredCount,
-          budgetTokensUsed: characterLore.budgetTokensUsed + personaLoreResult.budgetTokensUsed,
-          budgetTokensMax: characterLore.budgetTokensMax + personaLoreResult.budgetTokensMax,
-          scanText: characterLore.scanText,
-        }
-      : characterLore;
-    this.recordLoreHits(lore.selected);
-
-    const promptInputs: PromptBuildOptions = {
-      personaName: request.personaName,
-      personaBackground: request.personaBackground,
-      scenarioContent: this.getScenarioContent(request.conversationId),
-      group: groupTurn?.context,
-      directions: request.directions,
-      memories: memoryTexts,
-      worldLore,
-      personalLore,
-      personaLore,
-    };
-    const built = this.prompts.buildSystemPrompt(request.characterId, promptInputs);
-    const turns = groupTurn
-      ? appendUserLine(historyTurns, request.personaName ?? null, userText)
-      : mergeAdjacentTurns([...historyTurns, { role: 'user' as const, content: userText }]);
-    const messages = withStyleReminder(
-      [...(built.prompt ? [{ role: 'system' as const, content: built.prompt }] : []), ...turns],
-      built.characterName,
-      request.personaName,
-      groupTurn?.otherNames,
-      request.directions,
-      memoryTexts.length > 0,
-      this.sceneNoteFor(request.conversationId),
-      this.moodFor(request.conversationId, request.characterId)
-    );
-    const concise = getConciseReplies();
-    const options = capForConcise(toOllamaOptions(samplers, built.stopPhrases), concise);
-
-    const userMessage =
-      existingUser ??
-      this.conversations.appendMessage({
-        conversationId: request.conversationId,
-        role: 'user',
-        content: userText,
-        directions: request.directions ?? null,
-      });
-
+    // In place before anything slow, so Stop works while the turn is still being prepared. An aborted turn
+    // carries on to the model call, which fails at once, so what the user typed is still saved.
     const controller = new AbortController();
     session.abort = controller;
 
     try {
+      const retrieval = await this.retrieve(
+        request.conversationId,
+        buildMemoryQuery(historyTurns, userText),
+        request.memories,
+        request.memoryOptions,
+        controller.signal
+      );
+      const memoryTexts = retrieval
+        ? retrieval.result.selected.map((entry) => entry.memory.content)
+        : (request.memories ?? []);
+
+      // Lore is scanned against the recent transcript plus the message being sent, so an entry
+      // fires on what the scene is about now rather than on anything ever mentioned.
+      const characterLore = scanLore(
+        this.lorebooks.getEntriesForCharacter(request.characterId),
+        historyTurns,
+        userText
+      );
+      // Scanned separately, with its own budget, rather than merged into the character's
+      // entries before scanning -- a persona's history shouldn't lose its budget race to a
+      // character with a bigger book, and keeping the two scans independent is what makes that
+      // true regardless of either book's size.
+      const personaLoreResult = request.personaId
+        ? scanLore(this.lorebooks.getPersonalEntriesForCharacter(request.personaId), historyTurns, userText)
+        : null;
+
+      const { world: worldLore, personal: personalLore } = splitByScope(characterLore.selected);
+      const personaLore = personaLoreResult?.selected ?? [];
+
+      // Merged for the debug console, which shows one lore panel -- each entry still carries its
+      // own lorebookName ("Veridia's history" vs. "Clyde's history"), so whose memory it is stays
+      // visible even without a dedicated second panel.
+      const lore = personaLoreResult
+        ? {
+            selected: [...characterLore.selected, ...personaLoreResult.selected],
+            rejected: [...characterLore.rejected, ...personaLoreResult.rejected],
+            consideredCount: characterLore.consideredCount + personaLoreResult.consideredCount,
+            budgetTokensUsed: characterLore.budgetTokensUsed + personaLoreResult.budgetTokensUsed,
+            budgetTokensMax: characterLore.budgetTokensMax + personaLoreResult.budgetTokensMax,
+            scanText: characterLore.scanText,
+          }
+        : characterLore;
+      this.recordLoreHits(lore.selected);
+
+      const promptInputs: PromptBuildOptions = {
+        personaName: request.personaName,
+        personaBackground: request.personaBackground,
+        scenarioContent: this.getScenarioContent(request.conversationId),
+        group: groupTurn?.context,
+        directions: request.directions,
+        memories: memoryTexts,
+        worldLore,
+        personalLore,
+        personaLore,
+      };
+      const built = this.prompts.buildSystemPrompt(request.characterId, promptInputs);
+      const turns = groupTurn
+        ? appendUserLine(historyTurns, request.personaName ?? null, userText)
+        : mergeAdjacentTurns([...historyTurns, { role: 'user' as const, content: userText }]);
+      const messages = withStyleReminder(
+        [...(built.prompt ? [{ role: 'system' as const, content: built.prompt }] : []), ...turns],
+        built.characterName,
+        request.personaName,
+        groupTurn?.otherNames,
+        request.directions,
+        memoryTexts.length > 0,
+        this.sceneNoteFor(request.conversationId),
+        this.moodFor(request.conversationId, request.characterId)
+      );
+      const concise = getConciseReplies();
+      const options = capForConcise(toOllamaOptions(samplers, built.stopPhrases), concise);
+
+      const userMessage =
+        existingUser ??
+        this.conversations.appendMessage({
+          conversationId: request.conversationId,
+          role: 'user',
+          content: userText,
+          directions: request.directions ?? null,
+        });
+
       // Post-processing is trim() only, as in the source. Anything more (stripping name
       // prefixes, collapsing whitespace) silently mangles legitimate output. The one exception
       // is a group conversation's own "Name:" label -- see stripSelfLabel.
@@ -1271,74 +1274,77 @@ export class ChatSessionManager {
         )
       : session.history.slice(-historyLimit);
 
-    const retrieval = await this.retrieve(
-      request.conversationId,
-      buildMemoryQuery(historyTurns, trimmed),
-      request.memories,
-      request.memoryOptions
-    );
-    const memoryTexts = retrieval
-      ? retrieval.result.selected.map((entry) => entry.memory.content)
-      : (request.memories ?? []);
-
-    const characterLore = scanLore(this.lorebooks.getEntriesForCharacter(speakerId), historyTurns, trimmed);
-    const personaLoreResult = request.personaId
-      ? scanLore(this.lorebooks.getPersonalEntriesForCharacter(request.personaId), historyTurns, trimmed)
-      : null;
-
-    const { world: worldLore, personal: personalLore } = splitByScope(characterLore.selected);
-    const personaLore = personaLoreResult?.selected ?? [];
-
-    const lore = personaLoreResult
-      ? {
-          selected: [...characterLore.selected, ...personaLoreResult.selected],
-          rejected: [...characterLore.rejected, ...personaLoreResult.rejected],
-          consideredCount: characterLore.consideredCount + personaLoreResult.consideredCount,
-          budgetTokensUsed: characterLore.budgetTokensUsed + personaLoreResult.budgetTokensUsed,
-          budgetTokensMax: characterLore.budgetTokensMax + personaLoreResult.budgetTokensMax,
-          scanText: characterLore.scanText,
-        }
-      : characterLore;
-    this.recordLoreHits(lore.selected);
-
-    const promptInputs: PromptBuildOptions = {
-      personaName: request.personaName,
-      personaBackground: request.personaBackground,
-      scenarioContent: this.getScenarioContent(request.conversationId),
-      group: groupTurn?.context,
-      directions: request.directions,
-      memories: memoryTexts,
-      worldLore,
-      personalLore,
-      personaLore,
-    };
-    const built = this.prompts.buildSystemPrompt(speakerId, promptInputs);
-    const turns = groupTurn
-      ? appendUserLine(historyTurns, request.personaName ?? null, trimmed)
-      : mergeAdjacentTurns([...historyTurns, { role: 'user' as const, content: trimmed }]);
-    const messages = withStyleReminder(
-      [...(built.prompt ? [{ role: 'system' as const, content: built.prompt }] : []), ...turns],
-      built.characterName,
-      request.personaName,
-      groupTurn?.otherNames,
-      request.directions,
-      memoryTexts.length > 0,
-      this.sceneNoteFor(request.conversationId),
-      this.moodFor(request.conversationId, speakerId)
-    );
-    const concise = getConciseReplies();
-    const options = capForConcise(toOllamaOptions(samplers, built.stopPhrases), concise);
-
-    const userMessage = this.conversations.updateMessageContent(
-      priorUserMessage.id,
-      trimmed,
-      request.directions ?? null
-    );
-
+    // In place before anything slow, so Stop works while the turn is still being prepared. An aborted turn
+    // carries on to the model call, which fails at once, so what the user typed is still saved.
     const controller = new AbortController();
     session.abort = controller;
 
     try {
+      const retrieval = await this.retrieve(
+        request.conversationId,
+        buildMemoryQuery(historyTurns, trimmed),
+        request.memories,
+        request.memoryOptions,
+        controller.signal
+      );
+      const memoryTexts = retrieval
+        ? retrieval.result.selected.map((entry) => entry.memory.content)
+        : (request.memories ?? []);
+
+      const characterLore = scanLore(this.lorebooks.getEntriesForCharacter(speakerId), historyTurns, trimmed);
+      const personaLoreResult = request.personaId
+        ? scanLore(this.lorebooks.getPersonalEntriesForCharacter(request.personaId), historyTurns, trimmed)
+        : null;
+
+      const { world: worldLore, personal: personalLore } = splitByScope(characterLore.selected);
+      const personaLore = personaLoreResult?.selected ?? [];
+
+      const lore = personaLoreResult
+        ? {
+            selected: [...characterLore.selected, ...personaLoreResult.selected],
+            rejected: [...characterLore.rejected, ...personaLoreResult.rejected],
+            consideredCount: characterLore.consideredCount + personaLoreResult.consideredCount,
+            budgetTokensUsed: characterLore.budgetTokensUsed + personaLoreResult.budgetTokensUsed,
+            budgetTokensMax: characterLore.budgetTokensMax + personaLoreResult.budgetTokensMax,
+            scanText: characterLore.scanText,
+          }
+        : characterLore;
+      this.recordLoreHits(lore.selected);
+
+      const promptInputs: PromptBuildOptions = {
+        personaName: request.personaName,
+        personaBackground: request.personaBackground,
+        scenarioContent: this.getScenarioContent(request.conversationId),
+        group: groupTurn?.context,
+        directions: request.directions,
+        memories: memoryTexts,
+        worldLore,
+        personalLore,
+        personaLore,
+      };
+      const built = this.prompts.buildSystemPrompt(speakerId, promptInputs);
+      const turns = groupTurn
+        ? appendUserLine(historyTurns, request.personaName ?? null, trimmed)
+        : mergeAdjacentTurns([...historyTurns, { role: 'user' as const, content: trimmed }]);
+      const messages = withStyleReminder(
+        [...(built.prompt ? [{ role: 'system' as const, content: built.prompt }] : []), ...turns],
+        built.characterName,
+        request.personaName,
+        groupTurn?.otherNames,
+        request.directions,
+        memoryTexts.length > 0,
+        this.sceneNoteFor(request.conversationId),
+        this.moodFor(request.conversationId, speakerId)
+      );
+      const concise = getConciseReplies();
+      const options = capForConcise(toOllamaOptions(samplers, built.stopPhrases), concise);
+
+      const userMessage = this.conversations.updateMessageContent(
+        priorUserMessage.id,
+        trimmed,
+        request.directions ?? null
+      );
+
       // The label is stripped from the raw text first: finalizeReply's markdown formatting would
       // otherwise turn "Name:" into "*Name:*" before it could be recognised.
       const { result, content, generationMs, sent } = await this.generateFresh({
@@ -1466,94 +1472,97 @@ export class ChatSessionManager {
     const scanQuery = historyTurns.at(-1)?.content ?? '';
     const memoryQuery = buildMemoryQuery(historyTurns, '');
 
-    const retrieval = await this.retrieve(
-      request.conversationId,
-      memoryQuery,
-      request.memories,
-      request.memoryOptions
-    );
-    const memoryTexts = retrieval
-      ? retrieval.result.selected.map((entry) => entry.memory.content)
-      : (request.memories ?? []);
-
-    const characterLore = scanLore(this.lorebooks.getEntriesForCharacter(request.characterId), historyTurns, scanQuery);
-    const personaLoreResult = request.personaId
-      ? scanLore(this.lorebooks.getPersonalEntriesForCharacter(request.personaId), historyTurns, scanQuery)
-      : null;
-
-    const { world: worldLore, personal: personalLore } = splitByScope(characterLore.selected);
-    const personaLore = personaLoreResult?.selected ?? [];
-
-    const lore = personaLoreResult
-      ? {
-          selected: [...characterLore.selected, ...personaLoreResult.selected],
-          rejected: [...characterLore.rejected, ...personaLoreResult.rejected],
-          consideredCount: characterLore.consideredCount + personaLoreResult.consideredCount,
-          budgetTokensUsed: characterLore.budgetTokensUsed + personaLoreResult.budgetTokensUsed,
-          budgetTokensMax: characterLore.budgetTokensMax + personaLoreResult.budgetTokensMax,
-          scanText: characterLore.scanText,
-        }
-      : characterLore;
-    this.recordLoreHits(lore.selected);
-
-    // Falls back to a built-in nudge rather than leaving the section empty -- a blank
-    // directions section reads to a smaller model as "nothing special," and it'll often just
-    // wait rather than understanding it should keep going unprompted.
-    const directions = request.directions?.trim() || DEFAULT_CONTINUE_DIRECTIONS;
-
-    const promptInputs: PromptBuildOptions = {
-      personaName: request.personaName,
-      personaBackground: request.personaBackground,
-      scenarioContent: this.getScenarioContent(request.conversationId),
-      group: groupTurn?.context,
-      directions,
-      memories: memoryTexts,
-      worldLore,
-      personalLore,
-      personaLore,
-    };
-    const built = this.prompts.buildSystemPrompt(request.characterId, promptInputs);
-    // No trailing `{ role: 'user', ... }` -- that's the whole point. Whatever chat template the
-    // model uses gets to decide how it handles two turns from the same role in a row; most
-    // roleplay-tuned models handle this fine, same as SillyTavern's "Continue" does.
-    const messages = withStyleReminder(
-      [
-        ...(built.prompt ? [{ role: 'system' as const, content: built.prompt }] : []),
-        // The note joins a trailing user turn rather than following it: a group or guest speaker's
-        // whole history is already one user-role turn, and two in a row defeats the point.
-        ...mergeAdjacentTurns([
-          ...historyTurns,
-          { role: 'user' as const, content: buildContinuationCue(built.characterName, request.personaName?.trim() || 'User') },
-        ]),
-      ],
-      built.characterName,
-      request.personaName,
-      groupTurn?.otherNames,
-      directions,
-      memoryTexts.length > 0,
-      this.sceneNoteFor(request.conversationId),
-      this.moodFor(request.conversationId, request.characterId)
-    );
-    const concise = getConciseReplies();
-    const options = capForConcise(toOllamaOptions(samplers, built.stopPhrases), concise);
-
-    // The user's own directions become a line of their own, written before generating (like a
-    // sent message, so a crash can't lose it) -- otherwise the turn would leave no mark in the
-    // transcript. The built-in "continue on your own" nudge is not theirs and is never recorded.
-    const directionsLine =
-      request.recordDirections && request.directions?.trim()
-        ? this.conversations.appendMessage({
-            conversationId: request.conversationId,
-            role: 'user',
-            content: '',
-            directions: request.directions,
-          })
-        : null;
-
+    // In place before anything slow, so Stop works while the turn is still being prepared. An aborted turn
+    // carries on to the model call, which fails at once, so what the user typed is still saved.
     const controller = new AbortController();
     session.abort = controller;
 
     try {
+      const retrieval = await this.retrieve(
+        request.conversationId,
+        memoryQuery,
+        request.memories,
+        request.memoryOptions,
+        controller.signal
+      );
+      const memoryTexts = retrieval
+        ? retrieval.result.selected.map((entry) => entry.memory.content)
+        : (request.memories ?? []);
+
+      const characterLore = scanLore(this.lorebooks.getEntriesForCharacter(request.characterId), historyTurns, scanQuery);
+      const personaLoreResult = request.personaId
+        ? scanLore(this.lorebooks.getPersonalEntriesForCharacter(request.personaId), historyTurns, scanQuery)
+        : null;
+
+      const { world: worldLore, personal: personalLore } = splitByScope(characterLore.selected);
+      const personaLore = personaLoreResult?.selected ?? [];
+
+      const lore = personaLoreResult
+        ? {
+            selected: [...characterLore.selected, ...personaLoreResult.selected],
+            rejected: [...characterLore.rejected, ...personaLoreResult.rejected],
+            consideredCount: characterLore.consideredCount + personaLoreResult.consideredCount,
+            budgetTokensUsed: characterLore.budgetTokensUsed + personaLoreResult.budgetTokensUsed,
+            budgetTokensMax: characterLore.budgetTokensMax + personaLoreResult.budgetTokensMax,
+            scanText: characterLore.scanText,
+          }
+        : characterLore;
+      this.recordLoreHits(lore.selected);
+
+      // Falls back to a built-in nudge rather than leaving the section empty -- a blank
+      // directions section reads to a smaller model as "nothing special," and it'll often just
+      // wait rather than understanding it should keep going unprompted.
+      const directions = request.directions?.trim() || DEFAULT_CONTINUE_DIRECTIONS;
+
+      const promptInputs: PromptBuildOptions = {
+        personaName: request.personaName,
+        personaBackground: request.personaBackground,
+        scenarioContent: this.getScenarioContent(request.conversationId),
+        group: groupTurn?.context,
+        directions,
+        memories: memoryTexts,
+        worldLore,
+        personalLore,
+        personaLore,
+      };
+      const built = this.prompts.buildSystemPrompt(request.characterId, promptInputs);
+      // No trailing `{ role: 'user', ... }` -- that's the whole point. Whatever chat template the
+      // model uses gets to decide how it handles two turns from the same role in a row; most
+      // roleplay-tuned models handle this fine, same as SillyTavern's "Continue" does.
+      const messages = withStyleReminder(
+        [
+          ...(built.prompt ? [{ role: 'system' as const, content: built.prompt }] : []),
+          // The note joins a trailing user turn rather than following it: a group or guest speaker's
+          // whole history is already one user-role turn, and two in a row defeats the point.
+          ...mergeAdjacentTurns([
+            ...historyTurns,
+            { role: 'user' as const, content: buildContinuationCue(built.characterName, request.personaName?.trim() || 'User') },
+          ]),
+        ],
+        built.characterName,
+        request.personaName,
+        groupTurn?.otherNames,
+        directions,
+        memoryTexts.length > 0,
+        this.sceneNoteFor(request.conversationId),
+        this.moodFor(request.conversationId, request.characterId)
+      );
+      const concise = getConciseReplies();
+      const options = capForConcise(toOllamaOptions(samplers, built.stopPhrases), concise);
+
+      // The user's own directions become a line of their own, written before generating (like a
+      // sent message, so a crash can't lose it) -- otherwise the turn would leave no mark in the
+      // transcript. The built-in "continue on your own" nudge is not theirs and is never recorded.
+      const directionsLine =
+        request.recordDirections && request.directions?.trim()
+          ? this.conversations.appendMessage({
+              conversationId: request.conversationId,
+              role: 'user',
+              content: '',
+              directions: request.directions,
+            })
+          : null;
+
       // The label is stripped from the raw text first: finalizeReply's markdown formatting would
       // otherwise turn "Name:" into "*Name:*" before it could be recognised.
       const { result, content, generationMs, sent } = await this.generateFresh({
@@ -1895,7 +1904,8 @@ export class ChatSessionManager {
     conversationId: string,
     query: string,
     explicitMemories: string[] | undefined,
-    options?: MemoryRetrievalOptions
+    options?: MemoryRetrievalOptions,
+    signal?: AbortSignal
   ) {
     if (explicitMemories) return null;
 
@@ -1926,7 +1936,8 @@ export class ChatSessionManager {
         ...options,
         embeddingModel: options?.embeddingModel ?? getConfiguredMemoryEmbeddingModel(),
       },
-      recentUses
+      recentUses,
+      signal
     );
     this.memoryUseLog.set(
       conversationId,
