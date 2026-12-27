@@ -239,6 +239,11 @@ way out but a restart.
 Ollama loads a model), not just before generation, and its signal goes to the embed call. A turn stopped during
 preparation still reaches the model call, which fails at once, so the user's message is saved as usual.
 
+**The spinner must never outlive the turn.** A terminal event can be sent before the invoke that started the turn has
+returned its `streamId`, so `useChatSession.follow` holds such events and replays them; switching conversations clears the
+generating flag; and Stop, when the main process says nothing is running, clears the screen itself and reloads. Start
+any new streaming call through `follow`.
+
 Errors are never persisted as assistant turns. The user's message is written
 before generation (so a crash can't lose it), the reply only on success -- the
 source wrote its error text into the transcript, poisoning the context of every
