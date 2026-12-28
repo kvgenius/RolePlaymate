@@ -673,6 +673,11 @@ the switches" / "She is expressing her frustration" / "The ship is a sleek, adva
   today's filters would reject and automatic paraphrases of an earlier one (cached embeddings, cosine 0.85, earliest kept).
   Pinned memories are never touched.
 
+**What "Suggest reply" is sent** (`suggestReply.ts`): one flat prompt -- background (the card, without the character
+instructions and group-chat sections, `omitRoleRules`: they say never to write for the persona, which is the whole job),
+a note that the story has moved on since the scenario, the persona's example dialogue, then the last 20 lines with text
+and the request to answer the last one. The image prompt draft shares the same context. `suggestContext.test.ts` pins it.
+
 ## Repetition guard
 
 `chat/phraseGuard.ts` (pure, no model) finds what the repetition guard in automation cannot: new sentences built from the

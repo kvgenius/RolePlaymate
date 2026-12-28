@@ -46,6 +46,10 @@ export interface PromptBuildOptions {
   /** The persona's own personal history, scanned the same way as the character's. */
   personaLore?: MatchedLoreEntry[];
   templates?: Partial<PromptTemplates>;
+  /** For helpers that write *about* the scene rather than as the character (Suggest reply, image
+   * prompt): leaves out the character-instructions and group-chat sections, which tell the model it is
+   * only {char} and must never write for the persona. */
+  omitRoleRules?: boolean;
   stopPhrases?: Partial<StopPhraseSettings>;
 }
 
@@ -205,12 +209,14 @@ export class PromptBuilder {
 
     // Right after the character sheet (and its scenario), before the behaviour rules: who else is
     // in the room is part of the setup, and the rules below then apply to that whole scene.
-    if (options.group) {
+    if (options.group && !options.omitRoleRules) {
       const groupContext = wrappedSection('groupContext', templates, baseValues);
       if (groupContext) parts.push(groupContext);
     }
 
-    const characterInstructions = wrappedSection('characterInstructions', templates, baseValues);
+    const characterInstructions = options.omitRoleRules
+      ? ''
+      : wrappedSection('characterInstructions', templates, baseValues);
     if (characterInstructions) parts.push(characterInstructions);
 
     // Persona context still only fires when BOTH a name and background are present -- a
