@@ -1810,7 +1810,8 @@ export class ChatSessionManager {
   ) {
     const transcript = this.conversations
       .getMessages(conversationId)
-      .filter((m) => m.role !== 'system')
+      // A directions-only line has no text: it would read as the persona having said nothing.
+      .filter((m) => m.role !== 'system' && m.content.trim())
       .slice(-historyLimit);
     // In a group, several characters speak, so each line keeps its own speaker's name; the
     // `characterId` given is whichever character the user is mainly answering.
@@ -1837,6 +1838,7 @@ export class ChatSessionManager {
       group: groupTurn?.context,
       personaLore,
       worldLore: personaWorldLore,
+      omitRoleRules: true,
     });
 
     return { built, recentTurns };

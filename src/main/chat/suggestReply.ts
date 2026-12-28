@@ -69,15 +69,22 @@ function buildSuggestionPrompt(
   const direction = extras.directions?.trim();
 
   return [
+    // Background first, the conversation last but for the request itself: the card and its scenario
+    // describe how the story *began*, and a small model that reads them as the present keeps answering the
+    // opening scene.
+    '[BACKGROUND]',
     characterContext.trim(),
+    '[/BACKGROUND]',
+    'The background says who these people are and how the story began. It has moved on since:',
+    'the recent conversation below is what is happening now.',
     '',
+    ...personaDialogueBlock(personaName, extras.personaDialogue),
     '[RECENT CONVERSATION]',
     transcript || '(no messages yet)',
     '[/RECENT CONVERSATION]',
     '',
-    ...personaDialogueBlock(personaName, extras.personaDialogue),
     `You are helping ${personaName} -- the user's own character -- decide what to say or do`,
-    `next, responding to ${characterName}'s most recent message above. Write ONE short,`,
+    `next, responding to the LAST message in the recent conversation. Write ONE short,`,
     `in-character message as ${personaName}: their next line of dialogue and/or actions, in`,
     'the same voice as their earlier lines above.',
     ...(extras.sceneNote?.trim() ? ['', `Current scene (stay in it): ${extras.sceneNote.trim()}`] : []),
